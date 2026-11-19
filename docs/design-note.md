@@ -5,6 +5,7 @@ why the choice fits *this* project, and what we give up. It's written to be read
 by someone new to the project, including future me.
 
 Status: **Milestone 1 in progress.** Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
+D2 is built (step 6): `app/models.py` and the first Alembic migration.
 Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -194,6 +195,23 @@ few milliseconds. With the full dataset it would need its own index (scale note)
 
 **Why `id` is the last column in the composite indexes:** many contracts share the same signing time,
 so `id` breaks ties. That gives a strict order, which cursor pagination needs (D4).
+
+**Built in step 6 (Nov 19, 2026).** The tables are SQLAlchemy classes in `app/models.py`, created by
+the first Alembic migration (`migrations/versions/`). Details settled while building:
+- **Constraint naming convention:** every key, constraint and index has a predictable name
+  (`pk_contracts`, `fk_contracts_entity_id_entities`), so later migrations can refer to them on any
+  database.
+- **`entities.id` is the source's own code** (a natural key, not auto-numbered), so the import can
+  re-run and update the same rows. *Trade-off:* we rely on SECOP never reusing a code.
+- **Timestamps are `timestamptz`** (an exact moment, unambiguous across servers and time zones).
+  Start and end dates stay plain `date`.
+- **Deleting an entity that still has contracts fails** (no `ON DELETE CASCADE`). For copied public
+  data, an error is safer than silently deleting contracts. Entities must be loaded before contracts.
+- **`imported_at` defaults to `now()` in the database.** The import sets it explicitly on updates,
+  where a default doesn't apply.
+
+Migrations are generated from the models, reviewed by hand, and tested both ways (upgrade and
+downgrade). `alembic check` confirms the models and the database match.
 
 ---
 

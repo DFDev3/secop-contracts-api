@@ -1,0 +1,92 @@
+"""Database tables, described as Python classes (SQLAlchemy ORM).
+
+These classes are the *target* shape of the schema. Alembic compares them with the real
+database to write migrations, and the migrations are what actually change the database.
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    MetaData,
+    Numeric,
+    Text,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# Predictable names for constraints and indexes, so later migrations can refer to them.
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    type_annotation_map = {
+        str: Text,  # every str column is PostgreSQL `text` (D2)
+        Decimal: Numeric(18, 2),  # money: exact decimals, never float (D2)
+        datetime: DateTime(timezone=True),  # timestamptz: a point in time, not a wall-clock time
+    }
+
+
+class Entity(Base):
+    """A public body that signs contracts (an *entidad* in SECOP)."""
+
+    __tablename__ = "entities"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str]
+    nit: Mapped[str | None]
+    department: Mapped[str | None]
+    city: Mapped[str | None]
+    level: Mapped[str | None]
+    sector: Mapped[str | None]
+    branch: Mapped[str | None]
+
+
+class Contract(Base):
+    """One SECOP II contract. Personal data the API doesn't need is left out (D2)."""
+
+    __tablename__ = "contracts"
+    __table_args__ = (CheckConstraint("value >= 0", name="value_not_negative"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # id_contrato from the source
+    entity_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("entities.id"))
+    reference: Mapped[str | None]
+    process_id: Mapped[str | None]
+    status: Mapped[str | None]
+    contract_type: Mapped[str | None]
+    procurement_method: Mapped[str | None]
+    description: Mapped[str | None]
+    signed_at: Mapped[datetime]
+    start_date: Mapped[date | None]
+    end_date: Mapped[date | None]
+    value: Mapped[Decimal]
+    amount_paid: Mapped[Decimal | None]
+    supplier_name: Mapped[str | None]
+    supplier_doc_type: Mapped[str | None]
+    supplier_nit: Mapped[str | None]  # only a company's NIT, never a person's ID
+    is_sme: Mapped[bool | None]
+    url: Mapped[str | None]
+    source_updated_at: Mapped[datetime | None]
+    imported_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# Each index serves a specific query (D2). `id` comes last so every row has a unique position (D4).
+Index(
+    "ix_contracts_entity_signed",
+    Contract.entity_id,
+    Contract.signed_at.desc(),
+    Contract.id.desc(),
+)
+Index("ix_contracts_signed", Contract.signed_at.desc(), Contract.id.desc())
