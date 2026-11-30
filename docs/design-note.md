@@ -5,7 +5,8 @@ why the choice fits *this* project, and what we give up. It's written to be read
 by someone new to the project, including future me.
 
 Status: **Milestone 1 in progress.** Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
-D2 is built (step 6): `app/models.py` and the first Alembic migration.
+D2 is built (step 6): `app/models.py` and the first Alembic migration. D3 is built (step 7):
+`scripts/import_secop.py` loads the sample with one command.
 Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -271,6 +272,29 @@ API fails.
 **Why two steps:** the network is the unreliable part. With raw files on disk, we can fix the cleaning
 code and reload in seconds without downloading again. It also mirrors the "extract, then
 transform/load" pattern Project 2 will use.
+
+**Built in step 7 (Nov 29, 2026).** `uv run python -m scripts.import_secop` downloads and loads the
+sample in about 50 seconds. `--skip-download` reloads from `data/raw/` in about 7. **Final count:
+50,724 contracts from 81 entities, 0 rows rejected** (the source had no duplicate IDs in this slice).
+192 contracts have a value of 0 and are kept, since `value >= 0` allows them. The Python total and
+PostgreSQL's `sum(value)` match to the cent. What changed or was settled while building:
+- **Only the needed fields are requested** (`$select`), so personal data never reaches our disk. A
+  supplier's document number is requested only when it's a company NIT (a SoQL `case(...)`). 85% of
+  the suppliers in the slice are individuals. *Trade-off:* the raw files aren't a full copy of the
+  source, so a new field means downloading again.
+- **Pages use a key, not an offset** (`id_contrato > <last id>`). The source updates daily, and an
+  offset shifts when rows are added or removed, which skips or repeats rows.
+- **Retries only for temporary failures** (429, 5xx, timeouts), waiting 2, 4, 8 and 16 seconds. Other
+  errors stop at once. Pages are written to a temporary folder that replaces `data/raw/` only when the
+  download is complete, with a manifest (slice, time, row count) that the load checks.
+- **Times are read as Colombian time.** SECOP timestamps carry no time zone. Colombia is UTC−5 all
+  year, so a fixed offset is exact.
+- **"Newest version wins" handles missing dates.** A third of the rows have no last-updated date, and a
+  plain `stored < incoming` check is never true when a side is empty, so those rows could never be
+  updated. A missing date now counts as the oldest, and on a tie the incoming row wins. The same rule
+  runs in Python (within a batch) and in SQL (across batches and runs), and a test checks they agree.
+- **The load stops before writing** if more than 5% of rows are rejected, which would mean the source
+  changed format.
 
 **Alternatives:** the CSV export (one big file, but no paging or retries, and an all-or-nothing
 download). `pandas` (convenient, but a heavy dependency the API doesn't need). PostgreSQL `COPY`
