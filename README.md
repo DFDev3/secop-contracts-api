@@ -7,7 +7,8 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 > in 2024–2025 by public entities located in **Norte de Santander** (about 50,000 contracts).
 > Totals and summaries are true for that slice only. They are **not** Colombian national totals.
 
-**Status:** 🚧 in development (Milestone 1: data and foundations).
+**Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
+PostgreSQL with one command and passes its data checks. Next: Milestone 2, the core API.
 
 ## What it does (planned)
 

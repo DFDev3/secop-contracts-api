@@ -4,9 +4,10 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Status: **Milestone 1 in progress.** Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
+Status: **Milestone 1 complete (Dec 3, 2026).** Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
 D2 is built (step 6): `app/models.py` and the first Alembic migration. D3 is built (step 7):
-`scripts/import_secop.py` loads the sample with one command.
+`scripts/import_secop.py` loads the sample with one command, and step 8 checked the loaded data
+(see "What the loaded data showed" in D3).
 Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -251,8 +252,9 @@ date range are script parameters, so changing them doesn't change any code.
 
 **Size check:** the cleaned table is about 25 columns with descriptions of up to 500 characters, which
 works out to an estimated **50–150 MB** including indexes. That's well inside Neon's 1 GB limit, and
-would even fit under 0.5 GB. We measure the real size with `pg_total_relation_size` after the local
-load (milestone 1, step 8) and record it here.
+would even fit under 0.5 GB. **Measured after the local load (Dec 2, 2026):** the `contracts` table
+takes 80 MB (67 MB of data and 13 MB of indexes), and the whole database 88 MB. That's inside the
+estimate.
 
 **Step 1: download.** Request pages of 5,000 rows, filtered with `$where` on department and
 signing date and sorted by `id_contrato` so paging is stable. Save each page to `data/raw/`, which is
@@ -295,6 +297,33 @@ PostgreSQL's `sum(value)` match to the cent. What changed or was settled while b
   runs in Python (within a batch) and in SQL (across batches and runs), and a test checks they agree.
 - **The load stops before writing** if more than 5% of rows are rejected, which would mean the source
   changed format.
+
+**What the loaded data showed (step 8, Dec 2–3, 2026).** Step 7 proved the data was copied
+faithfully. Step 8 looked at whether it makes sense, and found four things the API must handle:
+- **Months depend on the time zone.** 520 contracts fall in a different month in UTC than in Colombian
+  time (anything signed after 7 pm on a month's last day). The by-month summary must group in
+  Colombian time (`AT TIME ZONE 'America/Bogota'`), not in the database's zone.
+- **Loans are recorded as contracts.** Two of the eight largest are borrowing (a public credit
+  operation of 80 bn COP and a bank loan of 66 bn), so summing `value` mixes spending with debt. The
+  API should let users filter or group by `contract_type`.
+- **The mean is not a typical contract.** The median is 13.5 M COP and the mean 95.9 M, pulled up by a
+  few huge contracts (the top 1% start at 1.4 bn). Summaries should report count, total and median.
+- **Spending is concentrated and seasonal.** Three of the 81 entities hold 65.5% of the value, and
+  December carries the most value with fewer contracts than most months: the budget year ends on
+  December 31. Both are real patterns, worth making visible.
+
+Some rows look odd but are left as the source has them, because they are either real or not ours
+to correct: 9 contracts end before they start, 42 were paid more than their recorded value (which may
+not include later additions), 170 are worth 0 without being *comodato* (free loans of property), and
+9 entity names end in marks such as `*` or `+`. Contracts ending after 2035 looked wrong but are real
+(a 10-year public loan, long property loans).
+
+**Data checks:** `uv run python -m scripts.check_data` runs after a load. *Error* checks must find
+nothing (every contract inside the slice's dates in Colombian time, every entity in the slice's
+department, no entity without contracts); the slice comes from the download's manifest. *Warning*
+checks count the oddities above without blocking. The command exits with code 1 if any error check
+fails, so CI can use it as a gate. Constraints check each row as it is written; these checks cover
+what constraints can't: the whole dataset, in its context.
 
 **Alternatives:** the CSV export (one big file, but no paging or retries, and an all-or-nothing
 download). `pandas` (convenient, but a heavy dependency the API doesn't need). PostgreSQL `COPY`
