@@ -16,13 +16,11 @@ from sqlalchemy import Connection, text
 from app.db import engine
 from scripts.import_secop import RAW_DIR
 
-LOCAL_DAY = "(signed_at AT TIME ZONE 'America/Bogota')::date"  # the Colombian calendar day
-
 CHECKS = [  # (severity, what it counts, SQL)
     (
         "error",
         "contracts signed outside the slice's dates (Colombian calendar)",
-        f"SELECT count(*) FROM contracts WHERE {LOCAL_DAY} NOT BETWEEN :date_from AND :date_to",
+        "SELECT count(*) FROM contracts WHERE signed_on NOT BETWEEN :date_from AND :date_to",
     ),
     (
         "error",

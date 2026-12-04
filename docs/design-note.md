@@ -141,6 +141,7 @@ level         text    (orden)              contract_type     text
 sector        text                         procurement_method text     (modalidad)
 branch        text    (rama)               description       text      (objeto_del_contrato)
                                            signed_at         timestamptz NOT NULL
+                                           signed_on         date      (generated: Colombian day)
                                            start_date        date
                                            end_date          date
                                            value             numeric(18,2) NOT NULL, ≥ 0
@@ -172,6 +173,10 @@ add complexity we don't use yet. That can come in Project 2.
   The source adds new values over time, and each new enum value would need a migration.
 - `signed_at` is `NOT NULL`. Every query sorts and filters by it, and the import only takes contracts
   with a signing date.
+- `signed_on` is the Colombian calendar day of signing, a **generated column** that PostgreSQL computes
+  from `signed_at` (`(signed_at AT TIME ZONE 'America/Bogota')::date`, stored). Days and months in the
+  API come from it, so no query can group by the UTC date by mistake (see "What the loaded data
+  showed"). Being generated, it can never disagree with `signed_at`, and the import never writes it.
 - Constraint: `value >= 0`. The database itself rejects impossible data.
 
 **Personal data we deliberately leave out:** bank names and account numbers. The names and ID numbers
@@ -187,7 +192,7 @@ This is *data minimization*.
 | `contracts` primary key on `id` | `GET /contracts/{id}`: finding one contract instantly; also stops duplicates |
 | `entities` primary key on `id` | the join from contracts to entities |
 | `contracts (entity_id, signed_at DESC, id DESC)` | listing one entity's contracts by date (the most common filter), paginated; also covers the foreign key and the summary by entity |
-| `contracts (signed_at DESC, id DESC)` | listing *all* contracts by date with a date range, paginated; also covers the summary by month |
+| `contracts (signed_at DESC, id DESC)` | listing *all* contracts by date with a date range, paginated. The summary by month groups by `signed_on`; whether that needs its own index is measured with `EXPLAIN` in M2 |
 
 **No index for amount (yet):** an amount filter is almost always combined with an entity or a date,
 and those indexes narrow the rows first. Every index slows down writes and takes space, so we add
@@ -301,8 +306,8 @@ PostgreSQL's `sum(value)` match to the cent. What changed or was settled while b
 **What the loaded data showed (step 8, Dec 2–3, 2026).** Step 7 proved the data was copied
 faithfully. Step 8 looked at whether it makes sense, and found four things the API must handle:
 - **Months depend on the time zone.** 520 contracts fall in a different month in UTC than in Colombian
-  time (anything signed after 7 pm on a month's last day). The by-month summary must group in
-  Colombian time (`AT TIME ZONE 'America/Bogota'`), not in the database's zone.
+  time (anything signed after 7 pm on a month's last day). **Fixed in the schema:** the generated
+  column `signed_on` (D2) holds the Colombian day, and every day or month in the API comes from it.
 - **Loans are recorded as contracts.** Two of the eight largest are borrowing (a public credit
   operation of 80 bn COP and a bank loan of 66 bn), so summing `value` mixes spending with debt. The
   API should let users filter or group by `contract_type`.

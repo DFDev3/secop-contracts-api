@@ -154,12 +154,17 @@ def read_raw() -> list[dict]:
 
 
 def upsert_statement(model, guard=None):
-    """INSERT ... ON CONFLICT (id) DO UPDATE every column except the id.
+    """INSERT ... ON CONFLICT (id) DO UPDATE every column except the id and generated columns.
 
+    Generated columns (like `signed_on`) are PostgreSQL's to compute; it refuses to be told a value.
     `guard(excluded)` optionally returns a condition; the update happens only when it's true.
     """
     stmt = insert(model)
-    columns = {c.name: stmt.excluded[c.name] for c in model.__table__.columns if c.name != "id"}
+    columns = {
+        c.name: stmt.excluded[c.name]
+        for c in model.__table__.columns
+        if c.name != "id" and c.computed is None
+    }
     where = guard(stmt.excluded) if guard else None
     return stmt.on_conflict_do_update(index_elements=["id"], set_=columns, where=where)
 

@@ -10,6 +10,7 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -69,6 +70,11 @@ class Contract(Base):
     procurement_method: Mapped[str | None]
     description: Mapped[str | None]
     signed_at: Mapped[datetime]
+    # The Colombian calendar day of signing, computed by PostgreSQL from signed_at. Group and
+    # filter by days or months with this column: a UTC date puts 520 contracts in the wrong month.
+    signed_on: Mapped[date] = mapped_column(
+        Computed("(signed_at AT TIME ZONE 'America/Bogota')::date", persisted=True)
+    )
     start_date: Mapped[date | None]
     end_date: Mapped[date | None]
     value: Mapped[Decimal]
