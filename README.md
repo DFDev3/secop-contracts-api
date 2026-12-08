@@ -8,7 +8,8 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 > Totals and summaries are true for that slice only. They are **not** Colombian national totals.
 
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
-PostgreSQL with one command and passes its data checks. Next: Milestone 2, the core API.
+PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started: the
+application runs and answers its health endpoints. The contract and summary endpoints come next.
 
 ## What it does (planned)
 
@@ -16,6 +17,22 @@ PostgreSQL with one command and passes its data checks. Next: Milestone 2, the c
 - `GET /contracts/{id}`: one contract
 - `GET /summaries/by-entity` and `GET /summaries/by-month`: aggregated totals
 - API-key authentication, input validation, clear error responses, and generated API docs
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/) and Docker Desktop.
+
+```
+uv sync                                  # install Python and the dependencies
+cp .env.example .env                     # local settings (PowerShell: Copy-Item)
+docker compose up -d                     # start PostgreSQL
+uv run alembic upgrade head              # create the tables
+uv run python -m scripts.import_secop    # download and load the sample (about a minute)
+uv run python -m scripts.check_data      # check the loaded data
+uv run uvicorn app.main:app --reload     # start the API
+```
+
+Then open <http://127.0.0.1:8000/docs> for the interactive documentation.
 
 ## Stack
 

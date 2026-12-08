@@ -4,7 +4,8 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Status: **Milestone 1 complete (Dec 3, 2026).** Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
+Status: **Milestone 1 complete (Dec 3, 2026). Milestone 2 started (Dec 8, 2026):** step 1, the
+application skeleton, is built (see D1). Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
 D2 is built (step 6): `app/models.py` and the first Alembic migration. D3 is built (step 7):
 `scripts/import_secop.py` loads the sample with one command, and step 8 checked the loaded data
 (see "What the loaded data showed" in D3).
@@ -106,6 +107,7 @@ secop-contracts-api/
 │   ├── auth.py          # API-key check (D5)
 │   ├── pagination.py    # cursor encoding/decoding (D4)
 │   └── routers/
+│       ├── health.py    # GET /health, GET /health/ready
 │       ├── contracts.py # GET /contracts, GET /contracts/{id}
 │       └── summaries.py # GET /summaries/by-entity, /by-month
 ├── scripts/
@@ -121,6 +123,28 @@ secop-contracts-api/
 **Trade-off:** organizing files by layer (models, schemas, routers) is the clearest layout for a small
 app. If the app grew to many features, organizing by feature would scale better. That's a note for
 the scale document.
+
+**Built in milestone 2, step 1 (Dec 8, 2026).** `uv run uvicorn app.main:app --reload` starts the
+API, and `/docs` serves the generated documentation. What was settled while building:
+- **`main.py` only assembles.** It creates the application and attaches routers; endpoints live in
+  `app/routers/`, one file per subject.
+- **One database session per request.** `get_session` in `app/db.py` opens a session when an
+  endpoint asks for one and closes it when the response is done, even after an error. Endpoints
+  ask by declaring a parameter (`session: SessionDep`), so no endpoint opens or closes connections
+  itself, and tests can later swap in a different database.
+- **Two health endpoints, because "is it up?" is two questions.** `GET /health` answers as long as
+  the process runs and never touches the database. `GET /health/ready` runs `SELECT 1` and answers
+  503 if the database can't be reached. Anything that checks the service every few seconds uses the
+  first: a check that queried the database would keep Neon's compute awake and spend its free hours
+  (D7), and would report the API as dead whenever the database is slow to wake.
+  *Trade-off:* `/health` can say "ok" while the database is down. That's what `/health/ready` is for.
+- **The data scope is in the API's description**, so it's the first thing on the docs page (D3).
+- Tested by hand: both endpoints answer 200; with the database stopped, `/health` still answers 200
+  and `/health/ready` answers 503; after the database starts again, `/health/ready` recovers without
+  restarting the API (`pool_pre_ping` replaces the dead connections).
+- **Open point: no connection timeout.** A stopped database refuses connections at once, so the 503
+  is immediate. A database that doesn't answer at all could leave `/health/ready` waiting instead.
+  A connection timeout on the engine would fix it; not decided yet.
 
 ---
 
