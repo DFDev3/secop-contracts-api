@@ -4,11 +4,10 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Status: **Milestone 1 complete (Dec 3, 2026). Milestone 2 started (Dec 8, 2026):** step 1, the
-application skeleton, is built (see D1). Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later.
-D2 is built (step 6): `app/models.py` and the first Alembic migration. D3 is built (step 7):
-`scripts/import_secop.py` loads the sample with one command, and step 8 checked the loaded data
-(see "What the loaded data showed" in D3).
+Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
+trade-offs.
+
 Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -142,9 +141,19 @@ API, and `/docs` serves the generated documentation. What was settled while buil
 - Tested by hand: both endpoints answer 200; with the database stopped, `/health` still answers 200
   and `/health/ready` answers 503; after the database starts again, `/health/ready` recovers without
   restarting the API (`pool_pre_ping` replaces the dead connections).
-- **Open point: no connection timeout.** A stopped database refuses connections at once, so the 503
-  is immediate. A database that doesn't answer at all could leave `/health/ready` waiting instead.
-  A connection timeout on the engine would fix it; not decided yet.
+- **New connections time out after 10 seconds** (`connect_timeout`, set on the engine in
+  `app/db.py`). A stopped database refuses connections at once, so its 503 was always immediate. A
+  database that doesn't answer at all (tested by freezing the container with `docker pause`) left
+  `/health/ready` with no answer; it now answers 503. Ten seconds leaves room for a suspended Neon
+  database to wake (D7). The limit applies to each address the host name resolves to, and
+  `localhost` has two, so the local wait measured 20 seconds, and 10 with `127.0.0.1`.
+  *Trade-off:* too short a limit would turn a slow wake-up into a false 503; too long keeps a
+  client waiting. Revisiting the value is in the [plan](plan.md) (deferred work, item 4).
+- **Known limit: a connection that is already open has no timeout.** If the database freezes while
+  the pool holds a connection to it, the next query on that connection waits with no limit, and
+  `connect_timeout` doesn't apply because nothing new is being connected. Neon closes connections
+  when it suspends, so its normal sleep doesn't cause this; a network that drops packets silently
+  could. Not solved; tracked in the [plan](plan.md) (deferred work, item 2).
 
 ---
 

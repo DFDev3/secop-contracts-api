@@ -13,7 +13,17 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# How long to wait for a new connection before giving up. Without a limit, a database that
+# doesn't answer at all leaves the request waiting forever. Ten seconds leaves room for a
+# suspended Neon database to wake up (D7). The limit applies to each address the host name
+# resolves to: `localhost` has two (IPv6 and IPv4), so locally the wait can reach 20 seconds.
+CONNECT_TIMEOUT_SECONDS = 10
+
+engine = create_engine(
+    settings.database_url,
+    pool_pre_ping=True,
+    connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+)
 
 
 def get_session() -> Iterator[Session]:

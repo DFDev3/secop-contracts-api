@@ -1,0 +1,139 @@
+# Plan: SECOP Contracts API
+
+What is built, what comes next, and what has been deliberately left for later. The reasons behind
+each decision are in the [design note](design-note.md); this document only tracks the work.
+
+Last updated: Dec 8, 2026.
+
+## Where things stand
+
+| Milestone | Content | State |
+|---|---|---|
+| 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
+| 2 | The core API | 🚧 In progress: step 1 of 8 done |
+| 3 | Authentication, tests, Docker and CI | Not started |
+| 4 | Deployment | Not started |
+
+**Next:** milestone 2, step 2 (response schemas and `GET /contracts/{id}`).
+
+## How the work is organized
+
+A milestone is broken into steps, and a step into batches. A batch is one small, coherent piece
+(usually one file or one idea) that is built, checked and explained before the next one starts.
+When all the batches of a step are done, the step is committed and reviewed as a whole, and only
+then does the next step begin.
+
+Anything noticed along the way that belongs to a later step goes into "Deferred work" below, so it
+is planned and not just remembered.
+
+---
+
+## Milestone 1: data and foundations ✅
+
+The sample loads into PostgreSQL with one command and passes its data checks. The design note
+numbers the last three steps (6 to 8); the earlier ones are listed here by what they delivered.
+
+| Delivered | Date | Design note |
+|---|---|---|
+| README, license, and the design note with decisions D1–D4 and D7 | Nov 11, 2026 | all |
+| Python project with `uv`: dependencies, lockfile, ruff, pytest | Nov 11, 2026 | D1 |
+| Local PostgreSQL in Docker; settings from environment variables | Nov 11, 2026 | D7 |
+| Step 6: the schema (`entities`, `contracts`) and the first migration | Nov 19, 2026 | D2 |
+| Step 7: the import script and the cleaning rules; first load | Nov 29, 2026 | D3 |
+| Step 8: data checks, and what the loaded data showed | Dec 2–3, 2026 | D3 |
+| `signed_on`, the Colombian calendar day, as a generated column | Dec 4, 2026 | D2 |
+
+Result: 50,724 contracts from 81 entities, 0 rows rejected.
+
+---
+
+## Milestone 2: the core API 🚧
+
+| Step | Content | State |
+|---|---|---|
+| 1 | Application skeleton: the app, routers, one database session per request, health endpoints | ✅ Done (Dec 8, 2026) |
+| 2 | Response schemas and `GET /contracts/{id}` | Next |
+| 3 | `GET /contracts` with filters: entity, date range, amount, contract type | |
+| 4 | Cursor pagination (`app/pagination.py`, D4) | |
+| 5 | `GET /summaries/by-entity`, with the `scope` object | |
+| 6 | `GET /summaries/by-month` | |
+| 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | |
+| 8 | Error responses and logging (D9) | |
+
+### Step 1, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `app/main.py` and `GET /health` |
+| 2 | `get_session` in `app/db.py`: one database session per request |
+| 3 | `GET /health/ready`: runs `SELECT 1`, answers 503 when the database can't be reached |
+| 4 | README ("Run it locally") and design note |
+| Extra | A 10-second timeout on new database connections |
+| Extra | This plan, split out of the design note |
+
+Checked by hand against a running server; there are no automated tests yet (see "Deferred work").
+
+---
+
+## Milestone 3: authentication, tests, Docker and CI
+
+Not broken into steps yet. What it has to cover:
+
+- **API-key authentication** (D5, sketched): an `X-API-Key` header, only a hash of each key stored,
+  a small script to create keys. Docs and health endpoints stay public.
+- **Testing approach** (D6, not decided).
+- **Docker image and CI pipeline** (D8, not decided), with GitHub Actions.
+- **Errors and logs** (D9), whatever milestone 2 leaves open.
+
+## Milestone 4: deployment
+
+Not broken into steps yet. What it has to cover:
+
+- The API on Google Cloud Run and the database on Neon's free plan (D7).
+- The rest of D8.
+- Measuring the cold start: Neon waking up plus Cloud Run starting a container.
+
+---
+
+## Deferred work
+
+Things that are known to be needed and are not built yet. This is the only list of them: the
+design note explains decisions and points here for anything still to do. Each item has a place in
+the plan, so it is picked up when that step starts. When an item is done, it moves out of this
+list and into the step that built it.
+
+### Found while building
+
+| # | Item | Why it matters | Planned for | Found |
+|---|---|---|---|---|
+| 1 | Log the real database error when `/health/ready` answers 503 | The endpoint hides the error from the client, correctly, but also throws it away. A 503 in production can't be diagnosed | M2, step 8 | M2 step 1 |
+| 2 | A time limit on queries sent over a connection that is already open | `connect_timeout` only covers opening a connection. If the database stops answering while the pool holds a connection, the next query waits with no limit. Rare on Neon, which closes connections when it suspends | M2, step 8; decide there whether to solve it or record it in the scale note | M2 step 1 |
+| 3 | Automated tests for step 1: both health endpoints, the 503, and that a session is closed after a failed request | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 step 1 |
+| 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
+
+### Already promised in the design note
+
+Commitments the design note makes about later work, collected here so they aren't lost in it.
+
+| # | Item | Planned for | Design note |
+|---|---|---|---|
+| 5 | Summaries report count, total and median, not the mean | M2, steps 5–6 | D3, what the data showed |
+| 6 | Let users filter or group by `contract_type`, since loans are recorded as contracts | M2, steps 3 and 5–6 | D3, what the data showed |
+| 7 | Every summary response includes a `scope` object: source dataset, department, date range, import date | M2, steps 5–6 | D3, what the slice means |
+| 8 | Each endpoint's description in the API docs states the data scope | M2, as each endpoint is built | D3, what the slice means |
+| 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
+| 10 | Measure whether the summary by month needs an index on `signed_on` | M2, step 7 | D2, indexes |
+| 11 | `app/pagination.py` with its own tests, about 40 lines | M2, step 4; its tests in M3 | D4 |
+| 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
+| 13 | README mentions the slow first request after an idle period | M4 | D7 |
+| 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |
+| 15 | Architecture diagram | Not placed yet | D1, structure |
+| 16 | Scale note: sync versus async, files by feature, an index on `value`, `COPY` for bulk loads | Not placed yet | D1, D2, D3 |
+
+---
+
+## Beyond this project
+
+This is the first of four projects. The design note leans on two things planned for the second:
+loading the full dataset (5.7 million rows) and adding new contracts every day. Cursor pagination
+(D4) and the download-then-load split (D3) were chosen with that in mind.

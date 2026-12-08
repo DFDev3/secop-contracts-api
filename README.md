@@ -10,6 +10,7 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
 PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started: the
 application runs and answers its health endpoints. The contract and summary endpoints come next.
+The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
 
@@ -41,6 +42,7 @@ Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHu
 ## Documentation
 
 - [Design note](docs/design-note.md): every design decision, the alternatives, and the trade-offs
+- [Plan](docs/plan.md): what is built, what comes next, and what is deferred
 
 ## Data source and license
 
