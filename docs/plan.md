@@ -13,6 +13,7 @@ Last updated: Dec 8, 2026.
 | 2 | The core API | 🚧 In progress: step 1 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
+| 5 | A small demo page | Not started |
 
 **Next:** milestone 2, step 2 (response schemas and `GET /contracts/{id}`).
 
@@ -93,6 +94,18 @@ Not broken into steps yet. What it has to cover:
 - The rest of D8.
 - Measuring the cold start: Neon waking up plus Cloud Run starting a container.
 
+## Milestone 5: a small demo page
+
+One static page that uses the API, so a visitor can see the project work without writing a
+request (design note D10). It comes last, after the API is finished, tested and deployed.
+
+- Plain HTML and JavaScript: no framework and no build step.
+- A search box with filters, a results list with a "Load more" button, and one chart of spending
+  by month.
+- Served by the API itself, so the page and the API share one address.
+- **Limit: about two days of work.** It is a demo client, not a frontend showcase, and the README
+  says so.
+
 ---
 
 ## Deferred work
@@ -110,6 +123,7 @@ list and into the step that built it.
 | 2 | A time limit on queries sent over a connection that is already open | `connect_timeout` only covers opening a connection. If the database stops answering while the pool holds a connection, the next query waits with no limit. Rare on Neon, which closes connections when it suspends | M2, step 8; decide there whether to solve it or record it in the scale note | M2 step 1 |
 | 3 | Automated tests for step 1: both health endpoints, the 503, and that a session is closed after a failed request | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 step 1 |
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
+| 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 
 ### Already promised in the design note
 

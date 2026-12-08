@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4 and D7 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+Decisions D1–D4, D7 and D10 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -395,8 +395,8 @@ option. Cursor pagination is chosen **because of where the data is going** (Proj
 the sample needs it.
 
 **Trade-offs:**
-- No "jump to page 37" and no "page 3 of 2,500". The frontend uses a "Load more" button, which suits a
-  search screen anyway.
+- No "jump to page 37" and no "page 3 of 2,500". The demo page (D10) uses a "Load more" button, which
+  suits a search screen anyway.
 - More code than offset: encoding and decoding the cursor, and a slightly harder `WHERE` clause.
 
 **Keeping it small:**
@@ -450,6 +450,32 @@ a demo needs.
 
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
 Neon, so local and cloud behave the same.
+
+---
+
+## D10. A small demo page
+
+**Choice (Dec 8, 2026): one static page that uses the API, built last and kept small.** The project
+is an API, and it stays one. The page exists so that a visitor can see it work.
+
+| Option | Pros | Cons |
+|---|---|---|
+| No page: the generated `/docs` and the README are the demo | No extra work. Normal for a backend project | A visitor who won't write a request sees only JSON |
+| **One static page, plain HTML and JavaScript** ✅ | Shows the project in a minute. Makes us the first real client of our own API, which exposes awkward design that tests don't | Time spent outside the backend. A rough page can make the project look worse |
+| A frontend framework (React or similar) | The usual way to build a real interface | A second stack to learn and maintain, for something that isn't the point of the project |
+
+**Why it fits:** the people who open a portfolio link mostly won't call an API. A page with a search
+box makes the work legible to them, and building it tests the API from the outside.
+
+**Keeping it small:** no framework and no build step; one page with a search, a "Load more" list and
+one chart; about two days of work; served by the API itself, so page and API share one address and
+no cross-origin (CORS) setup is needed. It is milestone 5 in the [plan](plan.md), after deployment,
+so it can't delay the API.
+
+**Trade-offs:**
+- It is time not spent on the backend, which is what the portfolio is for. Hence the limit.
+- A browser page can't keep a secret, and the endpoints will require an API key (D5). How the page
+  authenticates is open; it's in the plan (deferred work, item 17).
 
 ---
 
