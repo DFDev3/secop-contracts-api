@@ -19,7 +19,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Predictable names for constraints and indexes, so later migrations can refer to them.
 NAMING_CONVENTION = {
@@ -63,6 +63,10 @@ class Contract(Base):
 
     id: Mapped[str] = mapped_column(primary_key=True)  # id_contrato from the source
     entity_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("entities.id"))
+    # The entity this contract belongs to, as an object. Not a column: SQLAlchemy fills it by
+    # following entity_id. Reading it on a contract loaded without it runs one more query, so
+    # queries that need it ask for it up front with joinedload(Contract.entity).
+    entity: Mapped[Entity] = relationship()
     reference: Mapped[str | None]
     process_id: Mapped[str | None]
     status: Mapped[str | None]

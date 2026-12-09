@@ -10,12 +10,12 @@ Last updated: Dec 8, 2026.
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: step 1 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 and 2 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 2 (response schemas and `GET /contracts/{id}`).
+**Next:** milestone 2, step 3 (`GET /contracts` with filters).
 
 ## How the work is organized
 
@@ -53,8 +53,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | Step | Content | State |
 |---|---|---|
 | 1 | Application skeleton: the app, routers, one database session per request, health endpoints | ✅ Done (Dec 8, 2026) |
-| 2 | Response schemas and `GET /contracts/{id}` | Next |
-| 3 | `GET /contracts` with filters: entity, date range, amount, contract type | |
+| 2 | Response schemas and `GET /contracts/{id}` | ✅ Done (Dec 8, 2026) |
+| 3 | `GET /contracts` with filters: entity, date range, amount, contract type | Next |
 | 4 | Cursor pagination (`app/pagination.py`, D4) | |
 | 5 | `GET /summaries/by-entity`, with the `scope` object | |
 | 6 | `GET /summaries/by-month` | |
@@ -73,6 +73,19 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | Extra | This plan, split out of the design note |
 
 Checked by hand against a running server; there are no automated tests yet (see "Deferred work").
+
+### Step 2, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `app/schemas.py`: the JSON shape of a contract and its entity; money as text |
+| 2 | `Contract.entity`, a relationship in `app/models.py`; loading it in the same query |
+| 3 | `GET /contracts/{id}` in `app/routers/contracts.py`, with a 404 for an unknown ID; moments always written in UTC |
+| 4 | Design note (D11, and supplier names in D2), this plan |
+
+Two items were raised and closed inside the step: how moments are written (always UTC, D11), and
+recording that suppliers' names are published (D2). One was raised and deferred: item 20 below.
+Checked by hand; no automated tests yet.
 
 ---
 
@@ -121,9 +134,10 @@ list and into the step that built it.
 |---|---|---|---|---|
 | 1 | Log the real database error when `/health/ready` answers 503 | The endpoint hides the error from the client, correctly, but also throws it away. A 503 in production can't be diagnosed | M2, step 8 | M2 step 1 |
 | 2 | A time limit on queries sent over a connection that is already open | `connect_timeout` only covers opening a connection. If the database stops answering while the pool holds a connection, the next query waits with no limit. Rare on Neon, which closes connections when it suspends | M2, step 8; decide there whether to solve it or record it in the scale note | M2 step 1 |
-| 3 | Automated tests for step 1: both health endpoints, the 503, and that a session is closed after a failed request | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 step 1 |
+| 3 | Automated tests for steps 1 and 2: both health endpoints, the 503, that a session is closed after a failed request, `GET /contracts/{id}` (found, not found), and that moments come out in UTC whatever the connection's time zone | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 steps 1–2 |
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
+| 20 | Answer 503, in the same JSON shape as other errors, when the database can't be reached | Only `/health/ready` catches database errors. Any other endpoint lets them through, and the client gets a bare `500 Internal Server Error` in plain text: "we have a bug", when the truth is "try again later". Handle it once for the whole app | M2, step 8 | M2 step 2 |
 
 ### Already promised in the design note
 

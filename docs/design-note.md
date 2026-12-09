@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D7 and D10 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+Decisions D1–D4, D7, D10 and D11 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -217,6 +217,16 @@ of legal representatives, supervisors and officials who authorize spending. The 
 individual suppliers (*cédulas*). We keep a supplier's tax ID only when the supplier is a company (NIT).
 The source is public, but republishing personal data the API doesn't need is a risk with no benefit.
 This is *data minimization*.
+
+**Personal data we do publish: suppliers' names.** 85% of the suppliers in the sample are
+individuals, and `supplier_name` is then a person's name. We keep it, and drop that person's ID
+number. *Why:* who a contract was awarded to is the core of what public procurement data is for, and
+a contract record without its supplier is close to useless. The name is already public in the
+source dataset. The ID number is different: the API has no use for it, and it is the piece that
+lets a person be matched across other records.
+*Trade-off:* the API makes it easier to list a named person's contracts than browsing SECOP does.
+That is a use the source's publisher intends, but it's the reason not to add anything about
+individuals beyond what a contract needs.
 
 **Indexes:** each one serves a specific query.
 
@@ -476,6 +486,58 @@ so it can't delay the API.
 - It is time not spent on the backend, which is what the portfolio is for. Hence the limit.
 - A browser page can't keep a secret, and the endpoints will require an API key (D5). How the page
   authenticates is open; it's in the plan (deferred work, item 17).
+
+---
+
+## D11. What a response looks like
+
+**Choice (Dec 8, 2026): responses are described by their own Pydantic models, separate from the
+database tables. A contract carries its entity as a nested object, money is written as text, and
+moments are written in UTC.** Built in milestone 2, step 2 (`app/schemas.py`,
+`app/routers/contracts.py`).
+
+**Why separate models:** `app/models.py` describes tables; `app/schemas.py` describes the JSON. The
+tables have columns the API doesn't show (`imported_at`, and `entity_id`, which would repeat the
+nested `entity.id`), and the JSON is a promise to the API's users that must be able to stay the same
+while the tables change. *Trade-off:* a new column has to be added in two places before it appears.
+
+**The entity is nested** (`"entity": {"id": ..., "name": ...}`), not flattened into `entity_name`,
+`entity_nit` and so on. It reads more clearly and the same model serves anywhere an entity appears.
+*Trade-off:* every query that returns contracts must load the entity with them. Supplier fields stay
+flat, as in the table: there is no suppliers table to mirror (D2).
+
+**Money in JSON:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Text: `"26837922.00"`** ✅ | Arrives exactly as stored. Consistent with `numeric` in the database (D2) | Clients must convert it before doing arithmetic |
+| A JSON number: `26837922.00` | Convenient | Most languages, JavaScript included, read JSON numbers as floating point, the inexactness D2 avoids |
+| An integer of cents: `2683792200` | Exact and numeric | Unusual for readers, and every client must know to divide by 100 |
+
+**Moments in JSON:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Always UTC: `2024-01-20T15:51:10.373000Z`** ✅ | The usual convention for APIs. Unambiguous | A Colombian reader subtracts five hours |
+| Always Colombian time: `...10:51:10.373000-05:00` | Matches the source and `signed_on` | Less conventional; ties the format to one country |
+
+The database returns a moment written in its connection's time zone, so without a rule the same
+contract could print differently on another server. `UtcDatetime` in `app/schemas.py` converts every
+moment to UTC and refuses a time that carries no zone. Tested with the connection set to UTC, Bogotá
+and Tokyo: the response is identical. The Colombian calendar day is still there, as `signed_on`.
+
+**Reading a contract with its entity takes one query.** `Contract.entity` is a relationship: an
+attribute SQLAlchemy fills by following `entity_id`, not a column, so it needed no migration. By
+default it loads lazily, in a second query the first time it's read. The endpoint asks for it up
+front (`joinedload`), which makes it one query with a join. On a list this is the difference between
+one query and one per row (the "N+1" problem), so it matters most for `GET /contracts`.
+
+**`GET /contracts/{id}`** answers 404 for an unknown ID. IDs are matched exactly, including
+capitals. Its description says that a contract outside the sample answers 404 even though it exists
+in SECOP (D3).
+
+Checked by hand against a running server. Still open, and in the [plan](plan.md) (deferred work,
+item 20): with the database stopped, this endpoint answers a bare 500, not a 503.
 
 ---
 
