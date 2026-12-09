@@ -1,4 +1,4 @@
-"""What the API's responses look like (Pydantic models).
+"""What the API's requests and responses look like (Pydantic models).
 
 These are separate from the database tables in `app/models.py` on purpose. A table has
 columns the API doesn't show, and the API's shape is a promise to its users: it must be
@@ -7,9 +7,9 @@ able to stay the same while the tables change, and the other way round.
 
 from datetime import UTC, date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 # A moment in time, always written in UTC ("2024-01-20T15:51:10.373000Z"). The database hands
 # back a moment in whatever time zone its connection is set to; converting here means the API
@@ -63,3 +63,61 @@ class ContractOut(Schema):
     source_updated_at: UtcDatetime | None = Field(
         description="When SECOP last changed this record, in UTC."
     )
+
+
+class ContractList(Schema):
+    """A list of contracts, newest first.
+
+    The list sits inside an object, not at the top level, so that more can be added next to
+    it later (the cursor for the next page, D4) without changing what clients already read.
+    """
+
+    items: list[ContractOut]
+
+
+class ContractFilters(BaseModel):
+    """The query parameters of `GET /contracts`.
+
+    Declared as one model so that `extra="forbid"` can refuse a parameter that isn't listed
+    here. Otherwise a misspelt filter name is ignored and the client gets unfiltered data.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(20, ge=1, le=100, description="How many contracts to return, 1 to 100.")
+    entity_id: int | None = Field(
+        None, description="Only contracts signed by this entity (its code in SECOP)."
+    )
+    contract_type: str | None = Field(
+        None,
+        description="Only contracts of this type. Matched exactly, capitals and accents included.",
+        examples=["Prestación de servicios"],
+    )
+    signed_from: date | None = Field(
+        None,
+        description="Only contracts signed on or after this day (Colombian calendar), YYYY-MM-DD.",
+    )
+    signed_to: date | None = Field(
+        None,
+        description="Only contracts signed on or before this day (Colombian calendar), YYYY-MM-DD.",
+    )
+    min_value: Decimal | None = Field(
+        None, ge=0, description="Only contracts worth at least this much, in Colombian pesos."
+    )
+    max_value: Decimal | None = Field(
+        None, ge=0, description="Only contracts worth at most this much, in Colombian pesos."
+    )
+
+    @model_validator(mode="after")
+    def ranges_are_in_order(self) -> Self:
+        """A range whose start is after its end can only be a mistake: say so, don't
+        answer an empty list that looks like "no contracts"."""
+        if self.signed_from and self.signed_to and self.signed_from > self.signed_to:
+            raise ValueError("signed_from must not be after signed_to")
+        if (
+            self.min_value is not None
+            and self.max_value is not None
+            and self.min_value > self.max_value
+        ):
+            raise ValueError("min_value must not be greater than max_value")
+        return self

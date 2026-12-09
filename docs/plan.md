@@ -10,12 +10,12 @@ Last updated: Dec 8, 2026.
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 and 2 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 to 3 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 3 (`GET /contracts` with filters).
+**Next:** milestone 2, step 4 (cursor pagination).
 
 ## How the work is organized
 
@@ -54,8 +54,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 |---|---|---|
 | 1 | Application skeleton: the app, routers, one database session per request, health endpoints | ✅ Done (Dec 8, 2026) |
 | 2 | Response schemas and `GET /contracts/{id}` | ✅ Done (Dec 8, 2026) |
-| 3 | `GET /contracts` with filters: entity, date range, amount, contract type | Next |
-| 4 | Cursor pagination (`app/pagination.py`, D4) | |
+| 3 | `GET /contracts` with filters: entity, date range, amount, contract type | ✅ Done (Dec 8, 2026) |
+| 4 | Cursor pagination (`app/pagination.py`, D4) | Next |
 | 5 | `GET /summaries/by-entity`, with the `scope` object | |
 | 6 | `GET /summaries/by-month` | |
 | 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | |
@@ -86,6 +86,19 @@ Checked by hand against a running server; there are no automated tests yet (see 
 Two items were raised and closed inside the step: how moments are written (always UTC, D11), and
 recording that suppliers' names are published (D2). One was raised and deferred: item 20 below.
 Checked by hand; no automated tests yet.
+
+### Step 3, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `GET /contracts`: the newest contracts inside `{"items": [...]}`, with `limit` |
+| 2 | Filters by `entity_id` and `contract_type`; unknown query parameters refused with a 422 |
+| 3 | Filters by signing day (`signed_from`, `signed_to`) and by value (`min_value`, `max_value`); ranges the wrong way round refused |
+| 4 | Design note (D12), this plan |
+
+One item was raised and closed inside the step: what an unknown query parameter does (refused,
+D12). Four were raised and deferred: items 10 (widened), 22, 23 and 24 below. Checked by hand
+against direct SQL queries; no automated tests yet.
 
 ---
 
@@ -134,10 +147,13 @@ list and into the step that built it.
 |---|---|---|---|---|
 | 1 | Log the real database error when `/health/ready` answers 503 | The endpoint hides the error from the client, correctly, but also throws it away. A 503 in production can't be diagnosed | M2, step 8 | M2 step 1 |
 | 2 | A time limit on queries sent over a connection that is already open | `connect_timeout` only covers opening a connection. If the database stops answering while the pool holds a connection, the next query waits with no limit. Rare on Neon, which closes connections when it suspends | M2, step 8; decide there whether to solve it or record it in the scale note | M2 step 1 |
-| 3 | Automated tests for steps 1 and 2: both health endpoints, the 503, that a session is closed after a failed request, `GET /contracts/{id}` (found, not found), and that moments come out in UTC whatever the connection's time zone | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 steps 1–2 |
+| 3 | Automated tests for steps 1 to 3: both health endpoints, the 503, that a session is closed after a failed request, `GET /contracts/{id}` (found, not found), that moments come out in UTC whatever the connection's time zone, and `GET /contracts`: each filter, filters combined, the Colombian-day edge (signed late on a month's last day), and every refusal (unknown parameter, bad value, range the wrong way round) | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 steps 1–3 |
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 | 20 | Answer 503, in the same JSON shape as other errors, when the database can't be reached | Only `/health/ready` catches database errors. Any other endpoint lets them through, and the client gets a bare `500 Internal Server Error` in plain text: "we have a bug", when the truth is "try again later". Handle it once for the whole app | M2, step 8 | M2 step 2 |
+| 22 | Use `httpx2` for the test client | FastAPI's test client warns that using it with `httpx` is deprecated and asks for `httpx2`. Only a warning today, but it would be the first thing met when writing tests | M3 (testing, D6) | M2 step 3 |
+| 23 | A way to discover the valid contract types | `contract_type` is matched exactly, so a wrong capital or a missing accent returns an empty list with no hint why. Clients need somewhere to read the 18 valid values | M2, steps 5–6 (the summaries can list them) | M2 step 3 |
+| 24 | Treat `No Especificado` as a missing value in the cleaning rules, and reload | One contract has this contract type. The cleaning turns `No Definido` into NULL but doesn't know this placeholder. Check the other category columns for more of them at the same time | Before the first load into Neon (M4), ideally with the cleaning tests in M3 | M2 step 3 |
 
 ### Already promised in the design note
 
@@ -150,7 +166,7 @@ Commitments the design note makes about later work, collected here so they aren'
 | 7 | Every summary response includes a `scope` object: source dataset, department, date range, import date | M2, steps 5–6 | D3, what the slice means |
 | 8 | Each endpoint's description in the API docs states the data scope | M2, as each endpoint is built | D3, what the slice means |
 | 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
-| 10 | Measure whether the summary by month needs an index on `signed_on` | M2, step 7 | D2, indexes |
+| 10 | Decide how queries by calendar day find their rows: the summary by month, and the date filter on `GET /contracts`. Measured on Dec 8, 2026: filtering for December 2025 (the newest month) read 20 rows in 0.04 ms; filtering for January 2024 (the oldest) read 49,213 rows in 32 ms, because the indexes are ordered by `signed_at` and the filter is on `signed_on`. Two candidate fixes to compare: an index on `signed_on`, or rewriting the filter as a range on `signed_at` so the existing index serves it | M2, step 7 | D2, indexes; M2 step 3 |
 | 11 | `app/pagination.py` with its own tests, about 40 lines | M2, step 4; its tests in M3 | D4 |
 | 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |

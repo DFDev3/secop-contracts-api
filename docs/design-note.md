@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D7, D10 and D11 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+Decisions D1–D4, D7 and D10–D12 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -538,6 +538,72 @@ in SECOP (D3).
 
 Checked by hand against a running server. Still open, and in the [plan](plan.md) (deferred work,
 item 20): with the database stopped, this endpoint answers a bare 500, not a 503.
+
+---
+
+## D12. Listing and filtering contracts
+
+**Choice (Dec 8, 2026): `GET /contracts` returns the newest contracts inside an object
+(`{"items": [...]}`), narrowed by six optional filters that combine with AND. Mistakes in the
+request are refused, not ignored.** Built in milestone 2, step 3 (`app/routers/contracts.py`,
+`ContractFilters` and `ContractList` in `app/schemas.py`).
+
+**The list sits inside an object,** not at the top level. Pagination (D4) has to put the cursor for
+the next page beside the list, and a bare list leaves nowhere to add it without breaking clients
+that already read the response. *Trade-off:* one more level for clients to read.
+
+**`limit`** is 20 by default and 100 at most, so nobody can ask for the whole table in one request.
+There is no way to get the next page until the cursor is built (milestone 2, step 4).
+
+**The filters:**
+
+| Parameter | Keeps contracts... | Compared with |
+|---|---|---|
+| `entity_id` | signed by this entity | `entity_id` |
+| `contract_type` | of exactly this type | `contract_type` |
+| `signed_from`, `signed_to` | signed on or between these days, both included | `signed_on`, the Colombian day (D2) |
+| `min_value`, `max_value` | worth at least / at most this much, both included | `value` |
+
+Each filter adds a condition only when the client sends it. Values travel to the database as
+parameters and never become part of the SQL text, which is what makes SQL injection impossible
+here and is the reason D1 chose SQLAlchemy over SQL assembled from strings.
+
+**A filter that matches nothing answers 200 with an empty list,** not 404. A 404 says the address
+doesn't exist; here the address is fine and the answer is "none".
+
+**How `contract_type` is matched:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Exactly, capitals and accents included** ✅ | Simple and predictable | `obra` or `Prestacion de servicios` returns an empty list with no hint why |
+| Ignoring capitals and accents | Forgiving | Accents need a PostgreSQL extension, and more code |
+| Exactly, refusing unknown types with the list of valid ones | Strict and helpful | The valid types must be kept or looked up somewhere |
+
+Exact for now. Giving clients a way to read the 18 valid types is in the [plan](plan.md) (deferred
+work, item 23).
+
+**A parameter the endpoint doesn't know:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| Ignore it (FastAPI's default) | Common practice. Clients can send extras harmlessly | `?entiy_id=5`, a misspelt filter, returned all 50,724 contracts unfiltered, with a 200 |
+| **Refuse it with a 422** ✅ | A mistake is reported, not answered with the wrong data | Stricter than many APIs. The parameters have to be declared as one model |
+
+Silently returning the wrong data is worse than an error. The six filters and `limit` are declared
+as one Pydantic model with `extra="forbid"`; the URLs clients write are unchanged.
+
+**A range the wrong way round** (`signed_from` after `signed_to`, or `min_value` above `max_value`)
+answers 422 with a message saying which. It can only be a mistake, and an empty list would read as
+"no contracts in that period".
+
+**What the query plans showed.** Filtering by a mid-sized entity (138 contracts) uses the entity
+index and reads only the rows it returns. Filtering by calendar day doesn't: the indexes are ordered by `signed_at`, so
+PostgreSQL walks back from the newest contract discarding rows. The newest month read 20 rows; the
+oldest read 49,213. Tolerable at this size, not at 5.7 million rows. Choosing the fix is the job of
+milestone 2, step 7 (plan, deferred work, item 10).
+
+Every filter was checked by hand against a direct SQL query, including a contract signed at 7:15 pm
+on January 31 in Colombia (February 1 in UTC): filtering for January 31 finds it.
 
 ---
 

@@ -2,12 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.models import Contract
-from app.schemas import ContractOut
+from app.schemas import ContractFilters, ContractList, ContractOut
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
 
@@ -15,6 +16,48 @@ ContractId = Annotated[
     str,
     Path(description="The contract's ID in SECOP.", examples=["CO1.PCCNTR.5488301"]),
 ]
+# The query parameters as one object. Query() tells FastAPI to fill it from the URL's query
+# string (the part after the "?"), not from a request body.
+Filters = Annotated[ContractFilters, Query()]
+
+
+@router.get("", summary="List contracts")
+def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
+    """Returns contracts, newest first. Filters are optional and combine with AND.
+
+    A filter that matches nothing answers an empty list, not an error. A parameter this
+    endpoint doesn't know answers 422, so a misspelt filter can't be silently ignored.
+
+    **Data scope:** only contracts signed in 2024–2025 by public entities located in Norte de
+    Santander are in this API. This is a sample, not national data.
+    """
+    query = (
+        select(Contract)
+        # Fetch each contract's entity in the same query, not one more query per row.
+        .options(joinedload(Contract.entity))
+        # Newest first. Nothing stops two contracts sharing a signing time, so id breaks ties:
+        # the order is the same on every request. The index ix_contracts_signed is in this
+        # order (D2).
+        .order_by(Contract.signed_at.desc(), Contract.id.desc())
+        .limit(filters.limit)
+    )
+    # Each filter adds a condition only if the client sent it. Values travel to the database
+    # as parameters, never pasted into the SQL text.
+    if filters.entity_id is not None:
+        query = query.where(Contract.entity_id == filters.entity_id)
+    if filters.contract_type is not None:
+        query = query.where(Contract.contract_type == filters.contract_type)
+    # Dates compare against signed_on, the Colombian calendar day, never the UTC date (D2).
+    # Both ends of a range are included.
+    if filters.signed_from is not None:
+        query = query.where(Contract.signed_on >= filters.signed_from)
+    if filters.signed_to is not None:
+        query = query.where(Contract.signed_on <= filters.signed_to)
+    if filters.min_value is not None:
+        query = query.where(Contract.value >= filters.min_value)
+    if filters.max_value is not None:
+        query = query.where(Contract.value <= filters.max_value)
+    return {"items": session.scalars(query).all()}
 
 
 @router.get(

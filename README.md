@@ -9,13 +9,14 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
 PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started: the
-application runs and `GET /contracts/{id}` returns a contract. Listing, filtering and summaries come
-next.
+application runs, `GET /contracts/{id}` returns a contract, and `GET /contracts` lists and filters
+them. Pagination and summaries come next.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
 
-- `GET /contracts`: list contracts, filtered by entity, date range and amount, with cursor pagination
+- `GET /contracts`: list contracts, filtered by entity, contract type, date range and amount, with
+  cursor pagination
 - `GET /contracts/{id}`: one contract
 - `GET /summaries/by-entity` and `GET /summaries/by-month`: aggregated totals
 - API-key authentication, input validation, clear error responses, and generated API docs
