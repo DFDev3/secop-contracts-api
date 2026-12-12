@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D7 and D10–D12 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+Decisions D1–D4, D7 and D10–D13 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -105,6 +105,7 @@ secop-contracts-api/
 │   ├── schemas.py       # Pydantic models: what requests and responses look like
 │   ├── auth.py          # API-key check (D5)
 │   ├── pagination.py    # cursor encoding/decoding (D4)
+│   ├── scope.py         # what the summaries cover, from the latest import (D3, D13)
 │   └── routers/
 │       ├── health.py    # GET /health, GET /health/ready
 │       ├── contracts.py # GET /contracts, GET /contracts/{id}
@@ -300,6 +301,26 @@ date range are script parameters, so changing them doesn't change any code.
   - Every summary response includes a `scope` object (source dataset, department, date range,
     import date), so the caveat travels with the numbers.
   - The API docs say the same in each endpoint's description.
+
+**Where `scope` comes from (built in milestone 2, step 5, Dec 12, 2026).** Each finished import
+writes one row to an `imports` table: dataset, department, date range, when the files were
+downloaded, when they were loaded, and how many rows. `scope` reads the latest row.
+- **Why a table, not constants in the code:** the slice is defined by the import's options, so
+  constants would repeat it, and an import of another slice would leave `scope` describing data
+  that isn't there. In the database, the description sits next to the data and travels with it:
+  an import into Neon records itself there too. *Alternatives:* constants (simplest, but can lie);
+  working the range out from the earliest and latest signing day (reports what happens to be there,
+  not what the sample was defined as).
+- **Written last, from the manifest.** The row is written only after every contract has loaded, so
+  only a finished import leaves a record. The slice is copied from `manifest.json`, which describes
+  the files actually loaded; with `--skip-download`, the command's options don't.
+- **No import recorded answers 503.** A total without its scope could be read as a national figure,
+  so the API refuses rather than answering without it.
+- **Known limit: one slice per database.** An import adds and updates contracts but never deletes
+  any. Loading a different slice into the same database would leave the old contracts, and `scope`
+  would describe only the new slice. Loading another slice needs an empty database. `check_data`
+  is the guard: it fails on contracts from another department or outside the dates. Making the
+  import refuse it is plan item 33.
 
 **Size check:** the cleaned table is about 25 columns with descriptions of up to 500 characters, which
 works out to an estimated **50–150 MB** including indexes. That's well inside Neon's 1 GB limit, and
@@ -655,6 +676,64 @@ is the job of milestone 2, step 7 (plan, deferred work, item 10).
 
 Every filter was checked by hand against a direct SQL query, including a contract signed at 7:15 pm
 on January 31 in Colombia (February 1 in UTC): filtering for January 31 finds it.
+
+---
+
+## D13. Summaries
+
+**Choice (Dec 12, 2026): `GET /summaries/by-entity` returns, for each entity, the number of
+contracts, their total value and their median value, largest total first, inside
+`{"scope": {...}, "items": [...]}`. It takes the date and contract-type filters of
+`GET /contracts`, and `scope` narrows to what the numbers cover.** Built in milestone 2, step 5
+(`app/routers/summaries.py`, `app/scope.py`, `SummaryFilters` and `SummaryByEntity` in
+`app/schemas.py`).
+
+**Count, total and median, not the mean** (D3, what the data showed: the median contract is
+13.5 M COP, the mean 95.9 M). All three are computed by PostgreSQL in one `GROUP BY` query, so
+Python receives 81 rows instead of 50,724 contracts.
+
+**Which median.** PostgreSQL has two:
+
+| | `percentile_cont` | **`percentile_disc`** ✅ |
+|---|---|---|
+| Returns | `double precision`: floating point | `numeric`: exact |
+| With an even number of contracts | The average of the two middle values (the textbook median) | The lower of the two: always a real contract's value |
+| On this data | Differs for 23 of the 81 entities | |
+
+*Why `percentile_disc`:* money never goes through floating point (D2). For the values
+12,345,678,901,234.57 and .58, `percentile_cont` returns .574, neither of them and not exact.
+*Trade-off:* with an even count it isn't the textbook median. One entity with two contracts shows
+645,300,000 (its smaller contract) instead of 897,650,000 (their average). The field's description
+says so.
+
+**Contracts worth 0 count.** The 192 of them, such as loans of property, are real contracts; leaving
+them out would make the count lie. They don't move the overall median (13,500,000 either way).
+
+**No pagination.** All 81 entities fit in one response, and the docs say so.
+
+**Filters: the same model as `GET /contracts`.** `SummaryFilters` holds `contract_type`,
+`signed_from`, `signed_to`, the date-order check and `extra="forbid"`; `ContractFilters` inherits it
+and adds the rest. The rules exist once, so the two endpoints can't drift apart. Entities with no
+matching contract are left out, not listed with zeros. *Side effect:* the docs now list the shared
+parameters first on `/contracts`.
+
+**`scope` narrows.** The sample's dates are cut to the range asked for, and `contract_type` says
+which type was summed (`null` for all). Ask for mid-2023 to March 2024 and `scope` says
+2024-01-01 to 2024-03-31, because that's what the numbers cover. The point of `scope` is that the
+context travels with the numbers.
+
+**Dates entirely outside the data answer 422,** naming the dates the data covers. A summary of 2023
+answered with zeros would read as "nothing was spent in 2023", when 2023 simply isn't loaded.
+*Why `GET /contracts` doesn't do the same:* an empty list means "no contracts found here", and
+nobody reads it as a measurement; a total of 0 does read as one. Checking there too would cost one
+more database read per list request, for no answer that could be misread.
+
+**What the query plan showed.** The summary reads the whole table once, sorts it by entity and
+adds up each group: about 41 ms in the database. A summary of everything has to read everything,
+so no index can make it skip rows; step 7 looks at it again with filters applied.
+
+**Not settled here:** errors answer in two shapes (a list for validation errors, plain text for the
+rest), plan item 34. A way to discover valid contract types is item 23, for step 6.
 
 ---
 

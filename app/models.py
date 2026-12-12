@@ -92,6 +92,28 @@ class Contract(Base):
     imported_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class Import(Base):
+    """One run of the import: which slice of the source it loaded, and when.
+
+    The API reads the latest row to tell clients what its numbers cover (the `scope` of every
+    summary, D3). It lives in the database, next to the data it describes, so it travels with
+    the data: an import into Neon records itself there too.
+    """
+
+    __tablename__ = "imports"
+    __table_args__ = (CheckConstraint("date_from <= date_to", name="dates_in_order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)  # 1, 2, 3... in the order runs finished
+    dataset: Mapped[str]  # the source dataset's ID on datos.gov.co, e.g. jbjy-vk9h
+    department: Mapped[str]
+    date_from: Mapped[date]  # the signing dates the slice was defined by, both ends included
+    date_to: Mapped[date]
+    downloaded_at: Mapped[datetime]  # when the raw files were fetched from the source
+    imported_at: Mapped[datetime]  # the same moment written on every contract of this run
+    rows_read: Mapped[int]
+    contracts_loaded: Mapped[int]
+
+
 # Each index serves a specific query (D2). `id` comes last so every row has a unique position (D4).
 Index(
     "ix_contracts_entity_signed",

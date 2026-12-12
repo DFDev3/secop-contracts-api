@@ -75,6 +75,48 @@ class ContractOut(Schema):
     )
 
 
+class Scope(Schema):
+    """What the numbers of a summary cover. It travels with every summary, so the totals can't
+    be taken for Colombian national figures (D3)."""
+
+    note: str = Field(
+        "A sample, not national data: totals are true for this slice only.",
+        description="The caveat, in words.",
+    )
+    source: str = Field(
+        "SECOP II – Contratos Electrónicos, datos.gov.co",
+        description="Where the data comes from.",
+    )
+    dataset: str = Field(description="The source dataset's ID on datos.gov.co.")
+    department: str = Field(description="Only contracts signed by entities in this department.")
+    signed_from: date = Field(description="Only contracts signed on or after this day.")
+    signed_to: date = Field(description="Only contracts signed on or before this day.")
+    contract_type: str | None = Field(
+        None, description="Only contracts of this type. `null` means every type."
+    )
+    imported_at: UtcDatetime = Field(description="When the data was last loaded from the source.")
+
+
+class EntitySummary(Schema):
+    """One entity's contracts, added up."""
+
+    entity: EntityOut
+    contracts: int = Field(description="How many contracts the entity signed.")
+    total_value: Decimal = Field(description="The value of all of them added together, in COP.")
+    median_value: Decimal = Field(
+        description="The middle value: half the contracts are worth this or less. With an even "
+        "number of contracts, the lower of the two middle values, so it is always a real "
+        "contract's value. Contracts worth 0 (such as loans of property) count."
+    )
+
+
+class SummaryByEntity(Schema):
+    """Spending by entity, largest total first, with what the numbers cover."""
+
+    scope: Scope
+    items: list[EntitySummary]
+
+
 class ContractList(Schema):
     """A list of contracts, newest first.
 
@@ -88,8 +130,9 @@ class ContractList(Schema):
     )
 
 
-class ContractFilters(BaseModel):
-    """The query parameters of `GET /contracts`.
+class SummaryFilters(BaseModel):
+    """The query parameters of the summaries, and the filters `GET /contracts` shares with
+    them: one definition, so a rule like "dates are Colombian days" can't drift apart.
 
     Declared as one model so that `extra="forbid"` can refuse a parameter that isn't listed
     here. Otherwise a misspelt filter name is ignored and the client gets unfiltered data.
@@ -97,15 +140,6 @@ class ContractFilters(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    limit: int = Field(20, ge=1, le=100, description="How many contracts to return, 1 to 100.")
-    cursor: str | None = Field(
-        None,
-        description="Where to continue: the `next_cursor` of the previous page. "
-        "Leave it out for the first page.",
-    )
-    entity_id: int | None = Field(
-        None, description="Only contracts signed by this entity (its code in SECOP)."
-    )
     contract_type: str | None = Field(
         None,
         description="Only contracts of this type. Matched exactly, capitals and accents included.",
@@ -118,6 +152,28 @@ class ContractFilters(BaseModel):
     signed_to: date | None = Field(
         None,
         description="Only contracts signed on or before this day (Colombian calendar), YYYY-MM-DD.",
+    )
+
+    @model_validator(mode="after")
+    def dates_in_order(self) -> Self:
+        """A range whose start is after its end can only be a mistake: say so, don't
+        answer an empty result that looks like "no contracts"."""
+        if self.signed_from and self.signed_to and self.signed_from > self.signed_to:
+            raise ValueError("signed_from must not be after signed_to")
+        return self
+
+
+class ContractFilters(SummaryFilters):
+    """The query parameters of `GET /contracts`: the summaries' filters, and more."""
+
+    limit: int = Field(20, ge=1, le=100, description="How many contracts to return, 1 to 100.")
+    cursor: str | None = Field(
+        None,
+        description="Where to continue: the `next_cursor` of the previous page. "
+        "Leave it out for the first page.",
+    )
+    entity_id: int | None = Field(
+        None, description="Only contracts signed by this entity (its code in SECOP)."
     )
     min_value: Decimal | None = Field(
         None, ge=0, description="Only contracts worth at least this much, in Colombian pesos."
@@ -136,11 +192,8 @@ class ContractFilters(BaseModel):
         return cursor
 
     @model_validator(mode="after")
-    def ranges_are_in_order(self) -> Self:
-        """A range whose start is after its end can only be a mistake: say so, don't
-        answer an empty list that looks like "no contracts"."""
-        if self.signed_from and self.signed_to and self.signed_from > self.signed_to:
-            raise ValueError("signed_from must not be after signed_to")
+    def values_in_order(self) -> Self:
+        """The same rule as dates_in_order, for the value range."""
         if (
             self.min_value is not None
             and self.max_value is not None

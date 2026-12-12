@@ -12,7 +12,7 @@ import argparse
 import json
 import shutil
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
 from app.db import engine
-from app.models import Contract, Entity
+from app.models import Contract, Entity, Import
 from scripts.cleaning import Result, transform
 
 DATASET_URL = "https://www.datos.gov.co/resource/jbjy-vk9h.json"
@@ -142,15 +142,15 @@ def download(department: str, date_from: str, date_to: str) -> int:
     return total
 
 
-def read_raw() -> list[dict]:
-    """All downloaded rows, checked against the manifest."""
+def read_raw() -> tuple[dict, list[dict]]:
+    """The manifest and all downloaded rows, checked against it."""
     manifest = json.loads((RAW_DIR / "manifest.json").read_text(encoding="utf-8"))
     rows = []
     for path in sorted(RAW_DIR.glob("page_*.json")):
         rows += json.loads(path.read_text(encoding="utf-8"))
     if len(rows) != manifest["rows"]:
         raise RuntimeError(f"{len(rows)} rows on disk, manifest says {manifest['rows']}")
-    return rows
+    return manifest, rows
 
 
 def upsert_statement(model, guard=None):
@@ -180,7 +180,7 @@ def newest_wins(excluded):
     return incoming >= stored
 
 
-def load(result: Result) -> None:
+def load(manifest: dict, rows_read: int, result: Result) -> None:
     imported_at = datetime.now(UTC)  # one timestamp for the whole run
     with engine.begin() as conn:  # entities first: contracts point at them
         conn.execute(upsert_statement(Entity), list(result.entities.values()))
@@ -194,6 +194,24 @@ def load(result: Result) -> None:
         done = min(start + BATCH_SIZE, len(contracts))
         if done % 10_000 == 0 or done == len(contracts):
             print(f"Loaded {done} / {len(contracts)} contracts")
+
+    # Recorded last, so only a run that finished leaves a record. The slice comes from the
+    # manifest, which describes the files actually loaded, not from this run's options:
+    # with --skip-download they can differ.
+    with engine.begin() as conn:
+        conn.execute(
+            insert(Import).values(
+                dataset=manifest["dataset"],
+                department=manifest["department"],
+                date_from=date.fromisoformat(manifest["date_from"]),
+                date_to=date.fromisoformat(manifest["date_to"]),
+                downloaded_at=datetime.fromisoformat(manifest["downloaded_at"]),
+                imported_at=imported_at,
+                rows_read=rows_read,
+                contracts_loaded=len(contracts),
+            )
+        )
+    print("Recorded the import")
 
 
 def report(rows: list[dict], result: Result) -> None:
@@ -218,13 +236,13 @@ def main() -> None:
         total = download(args.department, args.date_from, args.date_to)
         print(f"Downloaded {total} rows to {RAW_DIR}")
 
-    rows = read_raw()
+    manifest, rows = read_raw()
     result = transform(rows)
     report(rows, result)
     rejected = sum(result.rejected.values())
     if rows and rejected / len(rows) > MAX_REJECTED_SHARE:
         raise SystemExit(f"Stopped: {rejected} of {len(rows)} rows rejected. Nothing was loaded.")
-    load(result)
+    load(manifest, len(rows), result)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ Run it locally from the project root:
 
 from fastapi import FastAPI
 
-from app.routers import contracts, health
+from app.routers import contracts, health, summaries
 
 DESCRIPTION = """
 Search, filter and summarize Colombian public contracts from SECOP II open data.
@@ -23,3 +23,4 @@ app = FastAPI(title="SECOP Contracts API", version="0.1.0", description=DESCRIPT
 
 app.include_router(health.router)
 app.include_router(contracts.router)
+app.include_router(summaries.router)

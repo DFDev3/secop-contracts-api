@@ -10,12 +10,12 @@ Last updated: Dec 12, 2026.
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 to 4 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 to 5 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 5 (`GET /summaries/by-entity`).
+**Next:** milestone 2, step 6 (`GET /summaries/by-month`).
 
 ## How the work is organized
 
@@ -56,8 +56,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | 2 | Response schemas and `GET /contracts/{id}` | ✅ Done (Dec 8, 2026) |
 | 3 | `GET /contracts` with filters: entity, date range, amount, contract type | ✅ Done (Dec 8, 2026) |
 | 4 | Cursor pagination (`app/pagination.py`, D4) | ✅ Done (Dec 12, 2026) |
-| 5 | `GET /summaries/by-entity`, with the `scope` object | Next |
-| 6 | `GET /summaries/by-month` | |
+| 5 | `GET /summaries/by-entity`, with the `scope` object | ✅ Done (Dec 12, 2026) |
+| 6 | `GET /summaries/by-month` | Next |
 | 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | |
 | 8 | Error responses and logging (D9) | |
 
@@ -112,6 +112,20 @@ against direct SQL queries; no automated tests yet.
 One item was raised and closed inside the step: whether the cursor should protect itself (no: it
 is a position, not a guarantee, D4). Two were deferred: item 31 (signing it) and item 32 (its
 tests). Checked by hand against direct SQL; no automated tests yet.
+
+### Step 5, as built
+
+| Batch | Content |
+|---|---|
+| 1 | The `imports` table, filled by the import; the `Scope` schema and `get_scope` (`app/scope.py`) |
+| 2 | `GET /summaries/by-entity` (`app/routers/summaries.py`): count, total and median per entity, with `scope` |
+| 3 | Date and contract-type filters, shared with `GET /contracts`; `scope` narrowed to them; dates outside the data refused |
+| 4 | Design note (D3, D13), this plan, README |
+
+Four items were raised and closed inside the step: where `scope` comes from (an `imports` table,
+D3), which median (`percentile_disc`, D13), what `scope` says when filtered (narrowed, D13), and
+why `/contracts` doesn't refuse dates outside the data (D13). Three were deferred: items 33, 34 and
+35. Checked by hand against direct SQL; no automated tests yet.
 
 ---
 
@@ -177,6 +191,9 @@ list and into the step that built it.
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
 | 32 | Automated tests for step 4: the cursor round trip (moment to the microsecond), unreadable cursors refused with a 422, walking every page of a filtered search against SQL (nothing repeated or missing), `next_cursor` `null` on the last page (including when the count equals `limit`), and contracts sharing a signing moment | The checks so far were by hand. The round trip and the page walk are exactly what a later change could break silently | M3 (testing, D6) | M2 step 4 |
+| 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented | Not placed yet: only if the API ever loads another slice | M2 step 5 |
+| 34 | One shape for every error response | A validation 422 says its reason as a list (`{"detail": [{"msg": ...}]}`); a 404, a 503 and the summaries' "dates outside the data" 422 say it as plain text (`{"detail": "..."}`). A client has to handle both. Pick one shape and use it everywhere, together with item 20 | M2, step 8 (D9) | M2 step 5 |
+| 35 | Automated tests for step 5: the import records itself (and only when it finishes), `scope` from the latest import and the 503 with none, the summary against SQL (count, total, median, order), each filter, `scope` narrowed to the filters, the 422 for dates outside the data, and that `/contracts` keeps its refusals after sharing the filters model | Checked by hand so far. The median and the narrowed `scope` are easy to break without noticing | M3 (testing, D6) | M2 step 5 |
 
 ### Already promised in the design note
 
