@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 8, 2026.
+Last updated: Dec 12, 2026.
 
 ## Where things stand
 
@@ -154,6 +154,12 @@ list and into the step that built it.
 | 22 | Use `httpx2` for the test client | FastAPI's test client warns that using it with `httpx` is deprecated and asks for `httpx2`. Only a warning today, but it would be the first thing met when writing tests | M3 (testing, D6) | M2 step 3 |
 | 23 | A way to discover the valid contract types | `contract_type` is matched exactly, so a wrong capital or a missing accent returns an empty list with no hint why. Clients need somewhere to read the 18 valid values | M2, steps 5–6 (the summaries can list them) | M2 step 3 |
 | 24 | Treat `No Especificado` as a missing value in the cleaning rules, and reload | One contract has this contract type. The cleaning turns `No Definido` into NULL but doesn't know this placeholder. Check the other category columns for more of them at the same time | Before the first load into Neon (M4), ideally with the cleaning tests in M3 | M2 step 3 |
+| 25 | Write the cleaning rules down as a table (field, rule, example in and out), and build the cleaning tests from the same examples | Projects 2 and 3 clean the same data and can reuse the rules and their examples | M3, with the tests | Roadmap |
+| 26 | Logs as JSON lines on stdout, with stable field names | Cloud Logging can then export them to BigQuery for Project 4's monitoring | M2, step 8 (D9) | Roadmap |
+| 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
+| 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | CI and local development then match when Project 4 adds embeddings | M3, with CI | Roadmap |
+| 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
+| 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 
 ### Already promised in the design note
 
@@ -178,6 +184,11 @@ Commitments the design note makes about later work, collected here so they aren'
 
 ## Beyond this project
 
-This is the first of four projects. The design note leans on two things planned for the second:
-loading the full dataset (5.7 million rows) and adding new contracts every day. Cursor pagination
-(D4) and the download-then-load split (D3) were chosen with that in mind.
+This is the first of four projects that share the same dataset; the [roadmap](roadmap.md) lists
+all four and the experiments after them. Project 1's scope doesn't change: the API stays on the
+sample, and the full dataset (5.7 million rows) goes to BigQuery in Project 2, not into this
+database.
+
+Decisions here that the later projects depend on are tracked with the rest of the deferred work,
+as items 25 to 30: the cleaning rules as a table, JSON logs, `.jsonl` raw pages, the pgvector
+image, recording cloud settings, and a deterministic tie-breaker for duplicate contracts.

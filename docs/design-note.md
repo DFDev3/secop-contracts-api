@@ -190,14 +190,16 @@ branch        text    (rama)               description       text      (objeto_d
 
 **Why a separate `entities` table:** summaries are grouped by entity, and users filter by entity.
 Storing each entity once means its name lives in one place. Grouping uses a numeric key instead of
-long names. The table is also a clean place for Projects 2–4 to attach more entity data.
+long names. The table is also a clean place for Project 4 to attach more entity data, and it maps
+directly onto an entity dimension in Project 2's warehouse.
 *Alternative:* one flat table mirroring the source. It's simpler (no join), but it repeats the entity
 details on every row and makes "list all entities" awkward.
 *Trade-off:* the list and detail endpoints need a join. At this size the join is cheap, and the
 summaries need it anyway.
 
 **Why suppliers stay inside `contracts`:** no endpoint groups by supplier, so a `suppliers` table would
-add complexity we don't use yet. That can come in Project 2.
+add complexity we don't use yet. A supplier dimension belongs in Project 2's warehouse, where
+spending by supplier is a natural question; this API adds one only if an endpoint needs it.
 
 **Data types:**
 - Money is `numeric(18,2)`, never floating point, because floats can't represent decimal amounts
@@ -241,7 +243,8 @@ individuals beyond what a contract needs.
 and those indexes narrow the rows first. Every index slows down writes and takes space, so we add
 indexes only when `EXPLAIN` shows a query needs one (milestone 2, step 7).
 *Trade-off:* a query filtered *only* by amount scans the whole table. With 50k rows that takes a
-few milliseconds. With the full dataset it would need its own index (scale note).
+few milliseconds. If this table ever held the full dataset, it would need its own index (scale
+note); the API stays on the sample, so that's the answer to "what breaks first", not a plan.
 
 **Why `id` is the last column in the composite indexes:** many contracts share the same signing time,
 so `id` breaks ties. That gives a strict order, which cursor pagination needs (D4).
@@ -320,8 +323,9 @@ API fails.
   result as running it once. Entities are upserted first.
 
 **Why two steps:** the network is the unreliable part. With raw files on disk, we can fix the cleaning
-code and reload in seconds without downloading again. It also mirrors the "extract, then
-transform/load" pattern Project 2 will use.
+code and reload in seconds without downloading again. Project 2 keeps the same split (raw files
+land first) but transforms after loading, inside BigQuery (ELT); here the cleaning happens in
+Python before the load (ETL).
 
 **Built in step 7 (Nov 29, 2026).** `uv run python -m scripts.import_secop` downloads and loads the
 sample in about 50 seconds. `--skip-download` reloads from `data/raw/` in about 7. **Final count:
@@ -396,13 +400,22 @@ How it works: each response returns up to `limit` contracts (default 20, maximum
 | Data changing between requests | Rows can be skipped or shown twice when new rows arrive | Stable: always continues after the last row seen |
 | Jumping to page N, showing a total | Easy | Not possible directly. A count needs a separate query |
 
-**Why cursor for this project:** Project 2 will load the full 5.7M-row dataset and keep adding contracts
-every day. Those are exactly the two situations where offset pagination breaks: deep pages get slow,
-and results shift between pages. Choosing cursor now means the API contract doesn't change later.
+**Why cursor for this project:** it is the pattern that keeps working when the data grows or
+changes. A page costs the same however deep it is, and a re-import that adds or updates contracts
+between two requests doesn't skip or repeat rows. It costs about 40 lines (below), and choosing it
+now means the API contract never has to change from `?page=` to `?cursor=`, which would break
+every client.
 
-**Honest framing:** for the 50k sample alone, offset pagination would be fine, and it's the simpler
-option. Cursor pagination is chosen **because of where the data is going** (Project 2), not because
-the sample needs it.
+**Honest framing:** for the 50k sample, offset pagination would be fine, and it's the simpler
+option. The sample is two closed years, so rows rarely change, and its deepest page is shallow.
+The API stays on the sample: the full dataset goes to BigQuery in Project 2, not into this database
+(see the [roadmap](roadmap.md)), and it wouldn't fit here anyway (5.7 million rows at the measured
+80 MB per 50k is about 9 GB, against Neon's 1 GB). So cursor pagination is chosen as the sound
+default and as practice with the pattern, not because this API will face the problems it solves.
+
+*Changed Dec 12, 2026:* this section first justified cursor pagination by Project 2 loading the full
+dataset into this database and adding contracts daily. The roadmap moved that work to BigQuery, so
+the reason above replaces it. The choice itself didn't change.
 
 **Trade-offs:**
 - No "jump to page 37" and no "page 3 of 2,500". The demo page (D10) uses a "Load more" button, which
@@ -597,10 +610,12 @@ answers 422 with a message saying which. It can only be a mistake, and an empty 
 "no contracts in that period".
 
 **What the query plans showed.** Filtering by a mid-sized entity (138 contracts) uses the entity
-index and reads only the rows it returns. Filtering by calendar day doesn't: the indexes are ordered by `signed_at`, so
-PostgreSQL walks back from the newest contract discarding rows. The newest month read 20 rows; the
-oldest read 49,213. Tolerable at this size, not at 5.7 million rows. Choosing the fix is the job of
-milestone 2, step 7 (plan, deferred work, item 10).
+index and reads only the rows it returns. Filtering by calendar day doesn't: the indexes are ordered
+by `signed_at`, so PostgreSQL walks back from the newest contract discarding rows. The newest month
+read 20 rows; the oldest read 49,213, in 32 ms. Tolerable on the sample, which is all this API will
+hold. The cost grows with the table, though, so it's the first thing that would break if the table
+grew, and a query that reads almost every row to return 20 is worth fixing anyway. Choosing the fix
+is the job of milestone 2, step 7 (plan, deferred work, item 10).
 
 Every filter was checked by hand against a direct SQL query, including a contract signed at 7:15 pm
 on January 31 in Colombia (February 1 in UTC): filtering for January 31 finds it.
