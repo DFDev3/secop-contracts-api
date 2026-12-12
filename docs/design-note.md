@@ -425,10 +425,46 @@ the reason above replaces it. The choice itself didn't change.
 **Keeping it small:**
 - **One** fixed sort order (newest first), with no `sort=` parameter. Each extra sort order would
   need its own cursor format and its own index.
-- The cursor is base64 of `signed_at|id`, so it's opaque and clients can't depend on its contents.
+- The cursor is base64 of `signed_at|id`. Base64 hides nothing; the token is opaque by convention:
+  the API documents it as something to send back, not to read or build, so its contents can change.
 - Paging is a single comparison: `WHERE (signed_at, id) < (:cursor_signed_at, :cursor_id)`.
-- All of it lives in one small module, `app/pagination.py`, with its own tests. The goal is under
-  about 40 lines.
+- All of it lives in one small module, `app/pagination.py`, of about 40 lines. Its tests come in
+  milestone 3 (plan, item 32).
+
+**Built in milestone 2, step 4 (Dec 12, 2026).** `app/pagination.py` turns a position into a token
+and back, and refuses a token it can't read (`InvalidCursor`, answered as a 422). `GET /contracts`
+takes `cursor` and returns `next_cursor` beside `items`; that's what the envelope (D12) was for.
+- **The moment is written in full,** to the microsecond. Written to the second, 50,680 of the 50,724
+  contracts would come back changed, and every such page would start in the wrong place.
+- **Is there a next page?** The query asks for one row more than `limit`. If it arrives there is a
+  next page; it isn't returned, it only answers the question. Otherwise `next_cursor` is `null`, so
+  the client knows it's done without asking for an empty page. *Alternative:* always return a cursor
+  and let the client find the end on an empty page; one wasted request per search.
+- **What was checked,** by hand against direct SQL: every page of four searches walked to the end
+  (the whole table in pages of 100, the largest entity in pages of 37, one type and year in pages
+  of 7, and 721 contracts in pages of 1), with nothing repeated or missing and the same order as
+  SQL. Five test rows sharing one signing moment came back once each, in ID order. A contract added
+  between page 1 and page 2 didn't shift page 2; with `OFFSET`, the last row of page 1 came back.
+- **Measured:** a page around row 40,000 read 21 rows in 0.03 ms with the cursor, and 40,021 rows in
+  51 ms with `OFFSET 40000`.
+
+**A cursor is a position, not a guarantee.** It says where to continue and nothing more. A client
+must resend the same filters with it, and drop it when a filter changes; changing `limit` is fine.
+- A cursor reused with other filters is accepted and starts part-way through the new list, so rows
+  newer than that point are skipped. Measured: an `Obra` cursor reused on an entity search skipped
+  that entity's 3 newest contracts.
+- A damaged or hand-made cursor that still decodes is accepted too, and starts near the position it
+  names.
+- Whatever cursor arrives, the answer is still correct public data: real contracts, matching the
+  filters, in order. It can expose nothing and break nothing.
+
+*Alternatives:* a check value inside the token (catches accidental damage only; anyone can
+recompute it), or a signed cursor (HMAC with a secret key) plus a fingerprint of the filters
+(damage, forgery and reuse all answer 422). *Why not now:* nothing depends on the cursor being
+honest while the data is public and there are no per-user results, and a signature brings a secret
+to manage, and invalidates every cursor in use when the key changes. *Trade-off:* a client bug that
+changes filters but keeps the cursor skips rows silently. The demo page (D10) must reset the cursor
+when a filter changes. Revisited if the API gains private data or logins (plan, item 31).
 
 ---
 

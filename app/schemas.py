@@ -9,7 +9,17 @@ from datetime import UTC, date
 from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+from app.pagination import decode_cursor
 
 # A moment in time, always written in UTC ("2024-01-20T15:51:10.373000Z"). The database hands
 # back a moment in whatever time zone its connection is set to; converting here means the API
@@ -73,6 +83,9 @@ class ContractList(Schema):
     """
 
     items: list[ContractOut]
+    next_cursor: str | None = Field(
+        description="Send this back as `cursor` to get the next page. `null` on the last page."
+    )
 
 
 class ContractFilters(BaseModel):
@@ -85,6 +98,11 @@ class ContractFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     limit: int = Field(20, ge=1, le=100, description="How many contracts to return, 1 to 100.")
+    cursor: str | None = Field(
+        None,
+        description="Where to continue: the `next_cursor` of the previous page. "
+        "Leave it out for the first page.",
+    )
     entity_id: int | None = Field(
         None, description="Only contracts signed by this entity (its code in SECOP)."
     )
@@ -107,6 +125,15 @@ class ContractFilters(BaseModel):
     max_value: Decimal | None = Field(
         None, ge=0, description="Only contracts worth at most this much, in Colombian pesos."
     )
+
+    @field_validator("cursor")
+    @classmethod
+    def cursor_is_ours(cls, cursor: str | None) -> str | None:
+        """Refuse a cursor that can't be decoded, so it answers 422 like any other bad
+        parameter. InvalidCursor is a ValueError, which Pydantic reports as a validation error."""
+        if cursor is not None:
+            decode_cursor(cursor)
+        return cursor
 
     @model_validator(mode="after")
     def ranges_are_in_order(self) -> Self:

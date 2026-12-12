@@ -10,12 +10,12 @@ Last updated: Dec 12, 2026.
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 to 3 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 to 4 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 4 (cursor pagination).
+**Next:** milestone 2, step 5 (`GET /summaries/by-entity`).
 
 ## How the work is organized
 
@@ -55,8 +55,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | 1 | Application skeleton: the app, routers, one database session per request, health endpoints | ✅ Done (Dec 8, 2026) |
 | 2 | Response schemas and `GET /contracts/{id}` | ✅ Done (Dec 8, 2026) |
 | 3 | `GET /contracts` with filters: entity, date range, amount, contract type | ✅ Done (Dec 8, 2026) |
-| 4 | Cursor pagination (`app/pagination.py`, D4) | Next |
-| 5 | `GET /summaries/by-entity`, with the `scope` object | |
+| 4 | Cursor pagination (`app/pagination.py`, D4) | ✅ Done (Dec 12, 2026) |
+| 5 | `GET /summaries/by-entity`, with the `scope` object | Next |
 | 6 | `GET /summaries/by-month` | |
 | 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | |
 | 8 | Error responses and logging (D9) | |
@@ -100,6 +100,19 @@ One item was raised and closed inside the step: what an unknown query parameter 
 D12). Four were raised and deferred: items 10 (widened), 22, 23 and 24 below. Checked by hand
 against direct SQL queries; no automated tests yet.
 
+### Step 4, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `app/pagination.py`: a position (signing moment and ID) to a token and back; unreadable tokens refused |
+| 2 | `GET /contracts` takes `cursor` and returns `next_cursor`; one extra row tells whether there is a next page |
+| 3 | Edge cases checked: every page walked against SQL, a shared signing moment, a contract added mid-way, a cursor reused with other filters, damaged and hand-made cursors |
+| 4 | Design note (D4), this plan |
+
+One item was raised and closed inside the step: whether the cursor should protect itself (no: it
+is a position, not a guarantee, D4). Two were deferred: item 31 (signing it) and item 32 (its
+tests). Checked by hand against direct SQL; no automated tests yet.
+
 ---
 
 ## Milestone 3: authentication, tests, Docker and CI
@@ -128,6 +141,8 @@ request (design note D10). It comes last, after the API is finished, tested and 
 - Plain HTML and JavaScript: no framework and no build step.
 - A search box with filters, a results list with a "Load more" button, and one chart of spending
   by month.
+- **Changing a filter resets the cursor.** A cursor is only a position: kept across a filter change,
+  it would silently skip results (D4).
 - Served by the API itself, so the page and the API share one address.
 - **Limit: about two days of work.** It is a demo client, not a frontend showcase, and the README
   says so.
@@ -160,6 +175,8 @@ list and into the step that built it.
 | 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | CI and local development then match when Project 4 adds embeddings | M3, with CI | Roadmap |
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
+| 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
+| 32 | Automated tests for step 4: the cursor round trip (moment to the microsecond), unreadable cursors refused with a 422, walking every page of a filtered search against SQL (nothing repeated or missing), `next_cursor` `null` on the last page (including when the count equals `limit`), and contracts sharing a signing moment | The checks so far were by hand. The round trip and the page walk are exactly what a later change could break silently | M3 (testing, D6) | M2 step 4 |
 
 ### Already promised in the design note
 
@@ -173,7 +190,6 @@ Commitments the design note makes about later work, collected here so they aren'
 | 8 | Each endpoint's description in the API docs states the data scope | M2, as each endpoint is built | D3, what the slice means |
 | 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
 | 10 | Decide how queries by calendar day find their rows: the summary by month, and the date filter on `GET /contracts`. Measured on Dec 8, 2026: filtering for December 2025 (the newest month) read 20 rows in 0.04 ms; filtering for January 2024 (the oldest) read 49,213 rows in 32 ms, because the indexes are ordered by `signed_at` and the filter is on `signed_on`. Two candidate fixes to compare: an index on `signed_on`, or rewriting the filter as a range on `signed_at` so the existing index serves it | M2, step 7 | D2, indexes; M2 step 3 |
-| 11 | `app/pagination.py` with its own tests, about 40 lines | M2, step 4; its tests in M3 | D4 |
 | 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |
 | 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |

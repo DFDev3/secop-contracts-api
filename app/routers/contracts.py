@@ -3,11 +3,12 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.models import Contract
+from app.pagination import decode_cursor, encode_cursor
 from app.schemas import ContractFilters, ContractList, ContractOut
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
@@ -28,6 +29,10 @@ def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
     A filter that matches nothing answers an empty list, not an error. A parameter this
     endpoint doesn't know answers 422, so a misspelt filter can't be silently ignored.
 
+    Results come a page at a time. To get the next page, send the same request again with
+    `cursor` set to the `next_cursor` of the page you have. `next_cursor` is `null` on the
+    last page.
+
     **Data scope:** only contracts signed in 2024–2025 by public entities located in Norte de
     Santander are in this API. This is a sample, not national data.
     """
@@ -39,8 +44,17 @@ def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
         # the order is the same on every request. The index ix_contracts_signed is in this
         # order (D2).
         .order_by(Contract.signed_at.desc(), Contract.id.desc())
-        .limit(filters.limit)
+        # One row more than asked for: if it arrives, there is a next page.
+        .limit(filters.limit + 1)
     )
+    # Continue after the last contract of the previous page. A row comparison:
+    # (a, b) < (x, y) means a < x, or a = x and b < y. In newest-first order, "smaller"
+    # means "comes later in the list". The cursor was already checked by ContractFilters.
+    if filters.cursor is not None:
+        signed_at, contract_id = decode_cursor(filters.cursor)
+        query = query.where(
+            tuple_(Contract.signed_at, Contract.id) < tuple_(signed_at, contract_id)
+        )
     # Each filter adds a condition only if the client sent it. Values travel to the database
     # as parameters, never pasted into the SQL text.
     if filters.entity_id is not None:
@@ -57,7 +71,11 @@ def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
         query = query.where(Contract.value >= filters.min_value)
     if filters.max_value is not None:
         query = query.where(Contract.value <= filters.max_value)
-    return {"items": session.scalars(query).all()}
+    rows = session.scalars(query).all()
+    items = rows[: filters.limit]
+    has_more = len(rows) > filters.limit
+    next_cursor = encode_cursor(items[-1].signed_at, items[-1].id) if has_more else None
+    return {"items": items, "next_cursor": next_cursor}
 
 
 @router.get(
