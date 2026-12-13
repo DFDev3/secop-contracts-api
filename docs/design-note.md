@@ -109,7 +109,7 @@ secop-contracts-api/
 │   └── routers/
 │       ├── health.py    # GET /health, GET /health/ready
 │       ├── contracts.py # GET /contracts, GET /contracts/{id}
-│       └── summaries.py # GET /summaries/by-entity, /by-month
+│       └── summaries.py # GET /summaries/by-entity, /by-month, /by-type
 ├── scripts/
 │   └── import_secop.py  # download and load the sample (D3)
 ├── migrations/          # Alembic migration files
@@ -384,6 +384,9 @@ faithfully. Step 8 looked at whether it makes sense, and found four things the A
 - **Spending is concentrated and seasonal.** Three of the 81 entities hold 65.5% of the value, and
   December carries the most value with fewer contracts than most months: the budget year ends on
   December 31. Both are real patterns, worth making visible.
+  *Corrected Dec 12, 2026,* from the summary by month (D13): the December peak holds for 2024
+  (565 bn, the most of the year, with the 10th-highest number of contracts) but not for 2025, whose
+  largest month is June (371 bn). The first finding leaned on a 2,000-contract sample of 2025.
 
 Some rows look odd but are left as the source has them, because they are either real or not ours
 to correct: 9 contracts end before they start, 42 were paid more than their recorded value (which may
@@ -649,8 +652,8 @@ doesn't exist; here the address is fine and the answer is "none".
 | Ignoring capitals and accents | Forgiving | Accents need a PostgreSQL extension, and more code |
 | Exactly, refusing unknown types with the list of valid ones | Strict and helpful | The valid types must be kept or looked up somewhere |
 
-Exact for now. Giving clients a way to read the 18 valid types is in the [plan](plan.md) (deferred
-work, item 23).
+Exact for now. Clients read the 18 valid types from `GET /summaries/by-type` (built in step 6,
+D13).
 
 **A parameter the endpoint doesn't know:**
 
@@ -681,10 +684,11 @@ on January 31 in Colombia (February 1 in UTC): filtering for January 31 finds it
 
 ## D13. Summaries
 
-**Choice (Dec 12, 2026): `GET /summaries/by-entity` returns, for each entity, the number of
-contracts, their total value and their median value, largest total first, inside
-`{"scope": {...}, "items": [...]}`. It takes the date and contract-type filters of
-`GET /contracts`, and `scope` narrows to what the numbers cover.** Built in milestone 2, step 5
+**Choice (Dec 12, 2026): three summaries, by entity, by month and by contract type. Each returns
+the number of contracts, their total value and their median value, inside
+`{"scope": {...}, "items": [...]}`. They take the date and contract-type filters of
+`GET /contracts`, and `scope` narrows to what the numbers cover.** The summary by entity is
+described first; the ones by month and by type, which follow the same rules, after it. Built in milestone 2, step 5
 (`app/routers/summaries.py`, `app/scope.py`, `SummaryFilters` and `SummaryByEntity` in
 `app/schemas.py`).
 
@@ -732,8 +736,45 @@ more database read per list request, for no answer that could be misread.
 adds up each group: about 41 ms in the database. A summary of everything has to read everything,
 so no index can make it skip rows; step 7 looks at it again with filters applied.
 
+### By month (milestone 2, step 6, Dec 12, 2026)
+
+`GET /summaries/by-month`: count, total and median for each month, oldest first, with `scope`.
+
+- **Months follow the Colombian calendar,** from `signed_on` (D2). 520 contracts fall in another
+  month in UTC; had the months come from the UTC date, 23 of the 24 monthly counts would be wrong
+  (January 2024: 1,513 instead of 1,531).
+- **A month is written `"2024-01"`,** as it's read; as text it also sorts in calendar order.
+  *Alternative:* the month's first day (`2024-01-01`), a real date, but it suggests a single day.
+- **Every month in `scope`'s dates is listed,** even one with no contracts: 0 contracts, a total of
+  `0.00`, and a median of `null` (a median of nothing isn't 0). The months come from `scope`, not
+  from the data, so they're exactly the ones `scope` says the numbers cover. *Why a 0 is fine here
+  and not for 2023:* these months are inside the data, so 0 is a true measurement. A gap in a list
+  is easy to miss, and a chart drawn from it would squeeze the gaps together. *Alternative:* list
+  only months with contracts, which is what the database returns.
+- **One entity at a time:** `entity_id` is a filter of this summary and the one by type (the
+  `EntityFilters` model), not of the one by entity, where it would leave one row. An entity that
+  isn't in the data answers 404: twenty-four months of zeros would read as "it spent nothing".
+  `scope` gained `entity_id` (`null` for every entity).
+- **The plan:** the whole table is read, sorted by month and grouped, in about 62 ms; plan item 10.
+
+### By contract type (milestone 2, step 6, Dec 12, 2026)
+
+`GET /summaries/by-type`: count, total and median for each contract type, largest total first.
+- **It's how clients discover the valid `contract_type` values** (plan item 23, closed): the 18
+  names, exactly as the filter matches them. The filter's description points to it. *Alternative:*
+  a bare list of names, which only answers "what can I type?".
+- **It separates spending from borrowing,** as D3 asked: the 80 bn public credit operation is its
+  own row.
+- **What it shows:** the largest type by value is *Otro* ("Other"), 1,614 contracts worth 1,630 bn,
+  more than the 42,484 service contracts (1,484 bn). Nearly a third of the money sits in a type
+  that says nothing about what was bought: a fact about how entities fill in SECOP. And
+  `No Especificado` appears as a type of its own, the cleaning gap of plan item 24.
+
+**One place for the summaries' filters.** With three summaries, the filter conditions are written
+once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/routers/summaries.py`.
+
 **Not settled here:** errors answer in two shapes (a list for validation errors, plain text for the
-rest), plan item 34. A way to discover valid contract types is item 23, for step 6.
+rest), plan item 34.
 
 ---
 

@@ -10,12 +10,12 @@ Last updated: Dec 12, 2026.
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 to 5 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 to 6 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 6 (`GET /summaries/by-month`).
+**Next:** milestone 2, step 7 (`EXPLAIN` on every endpoint's query).
 
 ## How the work is organized
 
@@ -57,8 +57,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | 3 | `GET /contracts` with filters: entity, date range, amount, contract type | ✅ Done (Dec 8, 2026) |
 | 4 | Cursor pagination (`app/pagination.py`, D4) | ✅ Done (Dec 12, 2026) |
 | 5 | `GET /summaries/by-entity`, with the `scope` object | ✅ Done (Dec 12, 2026) |
-| 6 | `GET /summaries/by-month` | Next |
-| 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | |
+| 6 | `GET /summaries/by-month`, and `GET /summaries/by-type` (item 23) | ✅ Done (Dec 12, 2026) |
+| 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | Next |
 | 8 | Error responses and logging (D9) | |
 
 ### Step 1, as built
@@ -127,6 +127,21 @@ D3), which median (`percentile_disc`, D13), what `scope` says when filtered (nar
 why `/contracts` doesn't refuse dates outside the data (D13). Three were deferred: items 33, 34 and
 35. Checked by hand against direct SQL; no automated tests yet.
 
+### Step 6, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `GET /summaries/by-month`: months on the Colombian calendar, written `YYYY-MM`; an `entity_id` filter; `scope` gained `entity_id` |
+| 2 | Every month in `scope`'s dates listed, empty ones as zeros; an unknown entity answers 404 |
+| 3 | `GET /summaries/by-type`, which lists the valid contract types (item 23); the summaries' filters written once |
+| 4 | Design note (D13, and the December finding in D3 corrected), this plan, README |
+
+Four items were raised and closed inside the step: how a month is written, what an empty month
+shows, what an unknown entity answers (all D13), and the December finding, corrected in D3.
+Closed by the step: items 5, 7 and 8 (median, `scope`, and the data scope in every endpoint's
+description) and item 23 (by type). One was deferred: item 36. Checked by hand against direct
+SQL; no automated tests yet.
+
 ---
 
 ## Milestone 3: authentication, tests, Docker and CI
@@ -181,7 +196,6 @@ list and into the step that built it.
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 | 20 | Answer 503, in the same JSON shape as other errors, when the database can't be reached | Only `/health/ready` catches database errors. Any other endpoint lets them through, and the client gets a bare `500 Internal Server Error` in plain text: "we have a bug", when the truth is "try again later". Handle it once for the whole app | M2, step 8 | M2 step 2 |
 | 22 | Use `httpx2` for the test client | FastAPI's test client warns that using it with `httpx` is deprecated and asks for `httpx2`. Only a warning today, but it would be the first thing met when writing tests | M3 (testing, D6) | M2 step 3 |
-| 23 | A way to discover the valid contract types | `contract_type` is matched exactly, so a wrong capital or a missing accent returns an empty list with no hint why. Clients need somewhere to read the 18 valid values | M2, steps 5–6 (the summaries can list them) | M2 step 3 |
 | 24 | Treat `No Especificado` as a missing value in the cleaning rules, and reload | One contract has this contract type. The cleaning turns `No Definido` into NULL but doesn't know this placeholder. Check the other category columns for more of them at the same time | Before the first load into Neon (M4), ideally with the cleaning tests in M3 | M2 step 3 |
 | 25 | Write the cleaning rules down as a table (field, rule, example in and out), and build the cleaning tests from the same examples | Projects 2 and 3 clean the same data and can reuse the rules and their examples | M3, with the tests | Roadmap |
 | 26 | Logs as JSON lines on stdout, with stable field names | Cloud Logging can then export them to BigQuery for Project 4's monitoring | M2, step 8 (D9) | Roadmap |
@@ -194,6 +208,7 @@ list and into the step that built it.
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented | Not placed yet: only if the API ever loads another slice | M2 step 5 |
 | 34 | One shape for every error response | A validation 422 says its reason as a list (`{"detail": [{"msg": ...}]}`); a 404, a 503 and the summaries' "dates outside the data" 422 say it as plain text (`{"detail": "..."}`). A client has to handle both. Pick one shape and use it everywhere, together with item 20 | M2, step 8 (D9) | M2 step 5 |
 | 35 | Automated tests for step 5: the import records itself (and only when it finishes), `scope` from the latest import and the 503 with none, the summary against SQL (count, total, median, order), each filter, `scope` narrowed to the filters, the 422 for dates outside the data, and that `/contracts` keeps its refusals after sharing the filters model | Checked by hand so far. The median and the narrowed `scope` are easy to break without noticing | M3 (testing, D6) | M2 step 5 |
+| 36 | Automated tests for step 6: monthly figures against SQL, a contract signed in the evening of a month's last day counted in that month, empty months filled from `scope`'s dates (at the edges too), the 404 for an unknown entity, the summary by type against SQL, and that every listed type works as a `contract_type` filter | Checked by hand so far. The month boundary and the filled months are the parts a later change could break silently | M3 (testing, D6) | M2 step 6 |
 
 ### Already promised in the design note
 
@@ -201,10 +216,7 @@ Commitments the design note makes about later work, collected here so they aren'
 
 | # | Item | Planned for | Design note |
 |---|---|---|---|
-| 5 | Summaries report count, total and median, not the mean | M2, steps 5–6 | D3, what the data showed |
 | 6 | Let users filter or group by `contract_type`, since loans are recorded as contracts | M2, steps 3 and 5–6 | D3, what the data showed |
-| 7 | Every summary response includes a `scope` object: source dataset, department, date range, import date | M2, steps 5–6 | D3, what the slice means |
-| 8 | Each endpoint's description in the API docs states the data scope | M2, as each endpoint is built | D3, what the slice means |
 | 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
 | 10 | Decide how queries by calendar day find their rows: the summary by month, and the date filter on `GET /contracts`. Measured on Dec 8, 2026: filtering for December 2025 (the newest month) read 20 rows in 0.04 ms; filtering for January 2024 (the oldest) read 49,213 rows in 32 ms, because the indexes are ordered by `signed_at` and the filter is on `signed_on`. Two candidate fixes to compare: an index on `signed_on`, or rewriting the filter as a range on `signed_at` so the existing index serves it | M2, step 7 | D2, indexes; M2 step 3 |
 | 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |

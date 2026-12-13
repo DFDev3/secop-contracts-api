@@ -10,7 +10,8 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
 PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started:
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
-and `GET /summaries/by-entity` adds up spending by entity. The summary by month comes next.
+and three summaries add up spending by entity, by month and by contract type. Query plans and
+indexes (step 7) and error responses (step 8) come next.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -18,8 +19,8 @@ The [plan](docs/plan.md) has the details.
 - `GET /contracts`: list contracts, filtered by entity, contract type, date range and amount, with
   cursor pagination
 - `GET /contracts/{id}`: one contract
-- `GET /summaries/by-entity` and `GET /summaries/by-month`: count, total and median value, with a
-  `scope` object saying exactly which slice of the data the numbers cover
+- `GET /summaries/by-entity`, `GET /summaries/by-month` and `GET /summaries/by-type`: count, total
+  and median value, with a `scope` object saying exactly which slice of the data the numbers cover
 - API-key authentication, input validation, clear error responses, and generated API docs
 
 ## Run it locally

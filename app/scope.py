@@ -31,7 +31,7 @@ def get_scope(session: Session) -> Scope:
 
 def narrow(scope: Scope, filters: SummaryFilters) -> Scope:
     """The scope of a filtered summary: the sample's dates narrowed to the ones asked for, and
-    the contract type. The numbers then come with exactly what they cover.
+    the contract type and entity, if any. The numbers then come with exactly what they cover.
 
     A date range entirely outside the sample is refused (422), not answered with zeros: a
     total of 0 for 2023 would read as "nothing was spent in 2023", when 2023 simply isn't
@@ -49,5 +49,7 @@ def narrow(scope: Scope, filters: SummaryFilters) -> Scope:
             "signed_from": signed_from,
             "signed_to": signed_to,
             "contract_type": filters.contract_type,
+            # Only some summaries filter by entity; the others leave scope's entity_id as null.
+            "entity_id": getattr(filters, "entity_id", None),
         }
     )

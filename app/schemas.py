@@ -94,6 +94,9 @@ class Scope(Schema):
     contract_type: str | None = Field(
         None, description="Only contracts of this type. `null` means every type."
     )
+    entity_id: int | None = Field(
+        None, description="Only contracts signed by this entity. `null` means every entity."
+    )
     imported_at: UtcDatetime = Field(description="When the data was last loaded from the source.")
 
 
@@ -115,6 +118,51 @@ class SummaryByEntity(Schema):
 
     scope: Scope
     items: list[EntitySummary]
+
+
+class MonthSummary(Schema):
+    """One month's contracts, added up."""
+
+    month: str = Field(
+        description="The month of signing on the Colombian calendar, YYYY-MM.", examples=["2024-01"]
+    )
+    contracts: int = Field(
+        description="How many contracts were signed that month. 0 is a real answer."
+    )
+    total_value: Decimal = Field(description="The value of all of them added together, in COP.")
+    median_value: Decimal | None = Field(
+        description="The middle value, computed as in the summary by entity: with an even number "
+        "of contracts, the lower of the two middle values. `null` in a month with no contracts."
+    )
+
+
+class SummaryByMonth(Schema):
+    """Spending by month, oldest first, with what the numbers cover."""
+
+    scope: Scope
+    items: list[MonthSummary]
+
+
+class TypeSummary(Schema):
+    """One contract type's contracts, added up."""
+
+    contract_type: str = Field(
+        description="The type, exactly as `contract_type` filters expect it.",
+        examples=["Prestación de servicios"],
+    )
+    contracts: int = Field(description="How many contracts of this type.")
+    total_value: Decimal = Field(description="The value of all of them added together, in COP.")
+    median_value: Decimal = Field(
+        description="The middle value, computed as in the summary by entity: with an even number "
+        "of contracts, the lower of the two middle values."
+    )
+
+
+class SummaryByType(Schema):
+    """Spending by contract type, largest total first, with what the numbers cover."""
+
+    scope: Scope
+    items: list[TypeSummary]
 
 
 class ContractList(Schema):
@@ -142,7 +190,8 @@ class SummaryFilters(BaseModel):
 
     contract_type: str | None = Field(
         None,
-        description="Only contracts of this type. Matched exactly, capitals and accents included.",
+        description="Only contracts of this type. Matched exactly, capitals and accents "
+        "included; `GET /summaries/by-type` lists the valid values.",
         examples=["Prestación de servicios"],
     )
     signed_from: date | None = Field(
@@ -161,6 +210,15 @@ class SummaryFilters(BaseModel):
         if self.signed_from and self.signed_to and self.signed_from > self.signed_to:
             raise ValueError("signed_from must not be after signed_to")
         return self
+
+
+class EntityFilters(SummaryFilters):
+    """The shared filters, and one entity: for the summaries where following a single entity
+    makes sense (by month, by type). Not by entity, where it would leave one row."""
+
+    entity_id: int | None = Field(
+        None, description="Only contracts signed by this entity (its code in SECOP)."
+    )
 
 
 class ContractFilters(SummaryFilters):
