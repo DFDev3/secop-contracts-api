@@ -3,19 +3,19 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 12, 2026.
+Last updated: Dec 13, 2026.
 
 ## Where things stand
 
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 to 6 of 8 done |
+| 2 | The core API | 🚧 In progress: steps 1 to 7 of 8 done |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 7 (`EXPLAIN` on every endpoint's query).
+**Next:** milestone 2, step 8 (error responses and logging, D9).
 
 ## How the work is organized
 
@@ -58,8 +58,8 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | 4 | Cursor pagination (`app/pagination.py`, D4) | ✅ Done (Dec 12, 2026) |
 | 5 | `GET /summaries/by-entity`, with the `scope` object | ✅ Done (Dec 12, 2026) |
 | 6 | `GET /summaries/by-month`, and `GET /summaries/by-type` (item 23) | ✅ Done (Dec 12, 2026) |
-| 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | Next |
-| 8 | Error responses and logging (D9) | |
+| 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | ✅ Done (Dec 13, 2026) |
+| 8 | Error responses and logging (D9) | Next |
 
 ### Step 1, as built
 
@@ -142,6 +142,20 @@ Closed by the step: items 5, 7 and 8 (median, `scope`, and the data scope in eve
 description) and item 23 (by type). One was deferred: item 36. Checked by hand against direct
 SQL; no automated tests yet.
 
+### Step 7, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `scripts/explain_queries.py`: every endpoint's real SQL under `EXPLAIN ANALYZE`; rows read against rows returned |
+| 2 | Date filters as ranges of `signed_at` (`app/days.py`), so the date index serves them; compared with an index on `signed_on` |
+| 3 | An index on `contract_type` (`ix_contracts_type_signed`, a migration); an index on `value` measured and not added |
+| 4 | Design note (D2 indexes, D3, D12, D13), this plan, README |
+
+Two items were raised and closed inside the step: which fix for calendar-day queries (a `signed_at`
+range, D2) and whether `contract_type` needs an index (yes, D2). Closed by the step: item 10.
+Item 16 was narrowed: the index on `value` is measured and not added. One was deferred: item 37.
+Checked against the previous behaviour on every day of the data, by hand; no automated tests yet.
+
 ---
 
 ## Milestone 3: authentication, tests, Docker and CI
@@ -209,6 +223,7 @@ list and into the step that built it.
 | 34 | One shape for every error response | A validation 422 says its reason as a list (`{"detail": [{"msg": ...}]}`); a 404, a 503 and the summaries' "dates outside the data" 422 say it as plain text (`{"detail": "..."}`). A client has to handle both. Pick one shape and use it everywhere, together with item 20 | M2, step 8 (D9) | M2 step 5 |
 | 35 | Automated tests for step 5: the import records itself (and only when it finishes), `scope` from the latest import and the 503 with none, the summary against SQL (count, total, median, order), each filter, `scope` narrowed to the filters, the 422 for dates outside the data, and that `/contracts` keeps its refusals after sharing the filters model | Checked by hand so far. The median and the narrowed `scope` are easy to break without noticing | M3 (testing, D6) | M2 step 5 |
 | 36 | Automated tests for step 6: monthly figures against SQL, a contract signed in the evening of a month's last day counted in that month, empty months filled from `scope`'s dates (at the edges too), the 404 for an unknown entity, the summary by type against SQL, and that every listed type works as a `contract_type` filter | Checked by hand so far. The month boundary and the filled months are the parts a later change could break silently | M3 (testing, D6) | M2 step 6 |
+| 37 | Automated tests for step 7: a contract signed at 23:59 and at 00:00 Colombian time on a range's edges is in or out as expected, with the connection set to another time zone too; `signed_to` far in the future (`9999-12-31`) doesn't fail; and, optionally, that the list filtered by an old month or a rare type reads a small number of rows (from `EXPLAIN`) | The `signed_at` range must keep meaning "the Colombian day", and nothing checks that the indexes keep being used | M3 (testing, D6) | M2 step 7 |
 
 ### Already promised in the design note
 
@@ -218,12 +233,11 @@ Commitments the design note makes about later work, collected here so they aren'
 |---|---|---|---|
 | 6 | Let users filter or group by `contract_type`, since loans are recorded as contracts | M2, steps 3 and 5–6 | D3, what the data showed |
 | 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
-| 10 | Decide how queries by calendar day find their rows: the summary by month, and the date filter on `GET /contracts`. Measured on Dec 8, 2026: filtering for December 2025 (the newest month) read 20 rows in 0.04 ms; filtering for January 2024 (the oldest) read 49,213 rows in 32 ms, because the indexes are ordered by `signed_at` and the filter is on `signed_on`. Two candidate fixes to compare: an index on `signed_on`, or rewriting the filter as a range on `signed_at` so the existing index serves it | M2, step 7 | D2, indexes; M2 step 3 |
 | 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |
 | 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |
 | 15 | Architecture diagram | Not placed yet | D1, structure |
-| 16 | Scale note: sync versus async, files by feature, an index on `value`, `COPY` for bulk loads | Not placed yet | D1, D2, D3 |
+| 16 | Scale note: sync versus async, files by feature, `COPY` for bulk loads, and an index on `value` (measured in M2 step 7 and not added on the sample: it only helps a search by amount alone that matches few contracts) | Not placed yet | D1, D2, D3 |
 
 ---
 

@@ -10,8 +10,9 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
 PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started:
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
-and three summaries add up spending by entity, by month and by contract type. Query plans and
-indexes (step 7) and error responses (step 8) come next.
+and three summaries add up spending by entity, by month and by contract type. Every endpoint's
+query has been checked with `EXPLAIN` and indexed where it needed it; error responses (step 8)
+come next.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -38,6 +39,13 @@ uv run uvicorn app.main:app --reload     # start the API
 ```
 
 Then open <http://127.0.0.1:8000/docs> for the interactive documentation.
+
+To see how PostgreSQL runs each endpoint's query (which index, and how many rows it reads for
+each row it returns):
+
+```
+uv run python -m scripts.explain_queries
+```
 
 ## Stack
 

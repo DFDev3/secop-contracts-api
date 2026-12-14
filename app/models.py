@@ -122,3 +122,11 @@ Index(
     Contract.id.desc(),
 )
 Index("ix_contracts_signed", Contract.signed_at.desc(), Contract.id.desc())
+# Contracts of one type, newest first: the type filter on GET /contracts and on the summaries.
+# Without it, a rare type read the whole table to find a handful of rows (milestone 2, step 7).
+Index(
+    "ix_contracts_type_signed",
+    Contract.contract_type,
+    Contract.signed_at.desc(),
+    Contract.id.desc(),
+)

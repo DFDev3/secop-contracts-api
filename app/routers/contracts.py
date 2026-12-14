@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import joinedload
 
+from app.days import signed_on_or_after, signed_on_or_before
 from app.db import SessionDep
 from app.models import Contract
 from app.pagination import decode_cursor, encode_cursor
@@ -61,12 +62,12 @@ def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
         query = query.where(Contract.entity_id == filters.entity_id)
     if filters.contract_type is not None:
         query = query.where(Contract.contract_type == filters.contract_type)
-    # Dates compare against signed_on, the Colombian calendar day, never the UTC date (D2).
-    # Both ends of a range are included.
+    # Dates are Colombian calendar days, never UTC dates (D2), both ends included. They're
+    # compared as moments on signed_at, so the index serves them (app/days.py).
     if filters.signed_from is not None:
-        query = query.where(Contract.signed_on >= filters.signed_from)
+        query = query.where(signed_on_or_after(filters.signed_from))
     if filters.signed_to is not None:
-        query = query.where(Contract.signed_on <= filters.signed_to)
+        query = query.where(signed_on_or_before(filters.signed_to))
     if filters.min_value is not None:
         query = query.where(Contract.value >= filters.min_value)
     if filters.max_value is not None:

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app.days import signed_on_or_after, signed_on_or_before
 from app.db import SessionDep
 from app.models import Contract, Entity
 from app.schemas import (
@@ -27,13 +28,14 @@ WithEntity = Annotated[EntityFilters, Query()]
 
 def apply_filters(query: Select, filters: SummaryFilters | EntityFilters) -> Select:
     """The conditions every summary shares: days on the Colombian calendar, both ends included
-    (D2), the type matched exactly (D12), and one entity where the summary takes it."""
+    (D2) and compared on signed_at so the index serves them (app/days.py), the type matched
+    exactly (D12), and one entity where the summary takes it."""
     if filters.contract_type is not None:
         query = query.where(Contract.contract_type == filters.contract_type)
     if filters.signed_from is not None:
-        query = query.where(Contract.signed_on >= filters.signed_from)
+        query = query.where(signed_on_or_after(filters.signed_from))
     if filters.signed_to is not None:
-        query = query.where(Contract.signed_on <= filters.signed_to)
+        query = query.where(signed_on_or_before(filters.signed_to))
     if getattr(filters, "entity_id", None) is not None:
         query = query.where(Contract.entity_id == filters.entity_id)
     return query

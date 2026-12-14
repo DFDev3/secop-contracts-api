@@ -238,14 +238,48 @@ individuals beyond what a contract needs.
 | `contracts` primary key on `id` | `GET /contracts/{id}`: finding one contract instantly; also stops duplicates |
 | `entities` primary key on `id` | the join from contracts to entities |
 | `contracts (entity_id, signed_at DESC, id DESC)` | listing one entity's contracts by date (the most common filter), paginated; also covers the foreign key and the summary by entity |
-| `contracts (signed_at DESC, id DESC)` | listing *all* contracts by date with a date range, paginated. The summary by month groups by `signed_on`; whether that needs its own index is measured with `EXPLAIN` in M2 |
+| `contracts (signed_at DESC, id DESC)` | listing *all* contracts by date, paginated; every date filter, on the list and the summaries (rewritten as `signed_at` ranges in M2 step 7, below) |
+| `contracts (contract_type, signed_at DESC, id DESC)` | the `contract_type` filter, on the list and the summaries. Added in M2 step 7, after `EXPLAIN` showed a rare type reading the whole table |
 
-**No index for amount (yet):** an amount filter is almost always combined with an entity or a date,
+**No index for amount:** an amount filter is almost always combined with an entity or a date,
 and those indexes narrow the rows first. Every index slows down writes and takes space, so we add
-indexes only when `EXPLAIN` shows a query needs one (milestone 2, step 7).
-*Trade-off:* a query filtered *only* by amount scans the whole table. With 50k rows that takes a
-few milliseconds. If this table ever held the full dataset, it would need its own index (scale
-note); the API stays on the sample, so that's the answer to "what breaks first", not a plan.
+indexes only when `EXPLAIN` shows a query needs one.
+*Measured in M2 step 7:* an index on `value` (1.2 MB) helps only a search by amount *alone* that
+matches few contracts: over 50 bn, the table read drops from 50,724 rows to 9. A search by amount
+alone that matches many contracts already stops early on the date index (over 1 bn: 73 rows read
+for 21 returned). Not added: the slow case is rare and costs a few milliseconds on the sample.
+If this table ever held the full dataset, it would need its own index (scale note); the API stays
+on the sample, so that's the answer to "what breaks first", not a plan.
+
+**Checked in M2 step 7 (Dec 13, 2026).** `scripts/explain_queries.py` calls every endpoint the way
+a client would, records the SQL it sends and runs that SQL under `EXPLAIN ANALYZE`, printing how
+each table was read and how many rows were read for each row returned. It found two problems and
+both were fixed:
+
+| Query | Before | Fix | After |
+|---|---|---|---|
+| List, oldest month | 49,214 rows read for 21, 40 ms | Date filters as `signed_at` ranges | 28 rows, 0.09 ms |
+| List, a rare type (3 contracts) | the whole table, 50,750 rows | Index on `contract_type` | 84 rows, 0.09 ms |
+| Summary by entity, oldest month | the whole table | Both | 1,612 rows, 1.8 ms |
+| Summary by month, a rare type | the whole table | Index on `contract_type` | 25 rows, 0.12 ms |
+
+The only queries that still read the whole table are the three summaries of everything (about
+60–70 ms each): adding up every contract means reading every contract, and no index changes that.
+
+- **Date filters became `signed_at` ranges** (`app/days.py`). The filters compared `signed_on`, the
+  Colombian day, but the indexes are ordered by `signed_at`, so PostgreSQL walked back from the
+  newest contract discarding rows until it reached the month asked for. A day in Colombia is
+  exactly a range of moments (from its midnight in Bogotá to the next one), so "signed on or after
+  Jan 1" became "signed at or after Jan 1, 00:00 Bogotá time", which the existing index serves.
+  *Alternative:* an index on `signed_on`. Measured, PostgreSQL didn't use it for the list
+  (it still preferred to read in `signed_at` order for the newest-first sort): 49,214 rows, 61 ms.
+  *Trade-off:* the condition is less obvious than `signed_on >= ...`, so it lives in one module with
+  its reason. Both forms gave identical results on every one of the 731 days, through every
+  endpoint, and with the connection set to another time zone (the range names Bogotá explicitly).
+  `signed_on` still gives every response its day and the summary by month its months.
+- **An index on `contract_type`** (4.2 MB, the size of each other index). A rare type is found
+  directly instead of by reading the table. Re-importing the sample takes about half a second
+  longer with it (about 12.5 s against 13).
 
 **Why `id` is the last column in the composite indexes:** many contracts share the same signing time,
 so `id` breaks ties. That gives a strict order, which cursor pagination needs (D4).
@@ -349,7 +383,8 @@ land first) but transforms after loading, inside BigQuery (ELT); here the cleani
 Python before the load (ETL).
 
 **Built in step 7 (Nov 29, 2026).** `uv run python -m scripts.import_secop` downloads and loads the
-sample in about 50 seconds. `--skip-download` reloads from `data/raw/` in about 7. **Final count:
+sample in about 50 seconds. `--skip-download` reloads from `data/raw/` in about 7 (about 13 on the
+machine used since December, so read these as rough, per-machine figures). **Final count:
 50,724 contracts from 81 entities, 0 rows rejected** (the source had no duplicate IDs in this slice).
 192 contracts have a value of 0 and are kept, since `value >= 0` allows them. The Python total and
 PostgreSQL's `sum(value)` match to the cent. What changed or was settled while building:
@@ -634,7 +669,7 @@ There is no way to get the next page until the cursor is built (milestone 2, ste
 |---|---|---|
 | `entity_id` | signed by this entity | `entity_id` |
 | `contract_type` | of exactly this type | `contract_type` |
-| `signed_from`, `signed_to` | signed on or between these days, both included | `signed_on`, the Colombian day (D2) |
+| `signed_from`, `signed_to` | signed on or between these days, both included | the Colombian day (D2), as a range of `signed_at` (D2, M2 step 7) |
 | `min_value`, `max_value` | worth at least / at most this much, both included | `value` |
 
 Each filter adds a condition only when the client sends it. Values travel to the database as
@@ -674,8 +709,9 @@ index and reads only the rows it returns. Filtering by calendar day doesn't: the
 by `signed_at`, so PostgreSQL walks back from the newest contract discarding rows. The newest month
 read 20 rows; the oldest read 49,213, in 32 ms. Tolerable on the sample, which is all this API will
 hold. The cost grows with the table, though, so it's the first thing that would break if the table
-grew, and a query that reads almost every row to return 20 is worth fixing anyway. Choosing the fix
-is the job of milestone 2, step 7 (plan, deferred work, item 10).
+grew, and a query that reads almost every row to return 20 is worth fixing anyway. *Fixed in
+milestone 2, step 7:* the filter is now a range of `signed_at`, and the oldest month reads 28 rows
+(D2, "Checked in M2 step 7").
 
 Every filter was checked by hand against a direct SQL query, including a contract signed at 7:15 pm
 on January 31 in Colombia (February 1 in UTC): filtering for January 31 finds it.
@@ -734,7 +770,8 @@ more database read per list request, for no answer that could be misread.
 
 **What the query plan showed.** The summary reads the whole table once, sorts it by entity and
 adds up each group: about 41 ms in the database. A summary of everything has to read everything,
-so no index can make it skip rows; step 7 looks at it again with filters applied.
+so no index can make it skip rows. With a filter, step 7 made the summaries read only the matching
+contracts (D2, "Checked in M2 step 7").
 
 ### By month (milestone 2, step 6, Dec 12, 2026)
 
@@ -755,7 +792,8 @@ so no index can make it skip rows; step 7 looks at it again with filters applied
   `EntityFilters` model), not of the one by entity, where it would leave one row. An entity that
   isn't in the data answers 404: twenty-four months of zeros would read as "it spent nothing".
   `scope` gained `entity_id` (`null` for every entity).
-- **The plan:** the whole table is read, sorted by month and grouped, in about 62 ms; plan item 10.
+- **The plan:** the whole table is read, sorted by month and grouped, in about 62 ms. Checked in
+  step 7: no index helps a summary of every month, since it needs every contract.
 
 ### By contract type (milestone 2, step 6, Dec 12, 2026)
 
