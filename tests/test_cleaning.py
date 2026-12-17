@@ -13,6 +13,7 @@ import pytest
 
 from scripts import cleaning
 from scripts.cleaning import Rejected, is_newer, to_contract, to_entity, transform
+from tests.factories import NEWEST_WINS, raw_row
 
 TABLES = Path(__file__).parent.parent / "docs" / "cleaning"
 
@@ -48,19 +49,6 @@ def expected(example: dict):
     if example["output"] == "NULL":
         return None
     return RULES[example["rule"]][1](example["output"])
-
-
-def raw_row(**changes) -> dict:
-    """A minimal raw row, as the source sends it. A change to None removes the field: that is how
-    the source writes a missing value."""
-    row = {
-        "id_contrato": "CO1.PCCNTR.1",
-        "codigo_entidad": "700000001",
-        "nombre_entidad": "Alcaldía",
-        "fecha_de_firma": "2024-05-10T09:00:00.000",
-        "valor_del_contrato": "1000",
-    } | changes
-    return {field: value for field, value in row.items() if value is not None}
 
 
 # --- The rules, one value at a time ------------------------------------------------------
@@ -136,18 +124,6 @@ def test_one_bad_row_does_not_stop_the_others():
     assert list(result.contracts) == ["C"]
     assert result.rejected == {"malformed: not an amount: 'mil'": 1, "no value": 1}
     assert result.notes["contracts worth 0 (kept)"] == 1
-
-
-EARLY, LATE = "2025-01-01T00:00:00.000", "2025-06-01T00:00:00.000"
-# (update date of the copy already there, of the one arriving, whether the arriving one wins)
-NEWEST_WINS = [
-    (EARLY, LATE, True),
-    (LATE, EARLY, False),
-    (EARLY, EARLY, True),
-    (None, EARLY, True),
-    (EARLY, None, False),
-    (None, None, True),
-]
 
 
 @pytest.mark.parametrize(("stored", "incoming", "incoming_wins"), NEWEST_WINS)
