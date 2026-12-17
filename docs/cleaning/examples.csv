@@ -1,0 +1,40 @@
+rule,input,output,why
+text,  prestar servicios ,prestar servicios,Outer spaces go; capitals stay as they are
+text,TNS  SAS,TNS  SAS,Inner spaces stay as the source has them
+text,No Definido,NULL,The source's word for a missing value
+text,NO DEFINIDO ,NULL,"In any capitals, with or without spaces around"
+text,No definido aún,No definido aún,"Only the exact words count, not a text that starts with them"
+text,,NULL,Empty text is a missing value
+text,   ,NULL,So is text made only of spaces
+text,NULL,NULL,The field isn't in the row
+category,terminado,Terminado,The source mixes 'terminado' and 'Terminado'
+category,En ejecución,En ejecución,Only the first letter changes
+category,NIT,NIT,The other capitals stay
+category,única,Única,Accented letters too
+category,No Definido,NULL,As in text
+category,NULL,NULL,The field isn't in the row
+moment,2025-08-19T14:57:32.639,2025-08-19T19:57:32.639Z,The source writes Colombian time without saying so: UTC-5 all year
+moment,2024-01-31T19:15:00.000,2024-02-01T00:15:00Z,An evening in Colombia is already the next day in UTC
+moment,NULL,NULL,The field isn't in the row
+moment,19/08/2025,ERROR,"Not the source's format: reported, never guessed"
+day,2025-08-20T07:00:00.000,2025-08-20,A calendar day: the time is dropped
+day,2025-12-31T23:59:00.000,2025-12-31,And no time zone may move it to the next day
+day,NULL,NULL,The field isn't in the row
+day,2025-02-30T00:00:00.000,ERROR,A day that doesn't exist
+amount,20366666.66,20366666.66,"Exact decimals, never floating point"
+amount,9999999999999999.99,9999999999999999.99,The largest the column holds: floating point would change it
+amount,0,0,"Zero is a value, not a missing one"
+amount,NULL,NULL,The field isn't in the row
+amount,1.000.000,ERROR,Thousands separators aren't in the source's format
+amount,NaN,ERROR,Python reads it as a number; it isn't an amount
+yes_no,Si,true,The source writes it without the accent
+yes_no,Sí,true,Accepted with it too
+yes_no,No,false,
+yes_no,No Definido,NULL,As in text
+yes_no,Tal vez,NULL,"Anything else is unknown, not false"
+url,"{""url"": ""https://community.secop.gov.co/x""}",https://community.secop.gov.co/x,The source sends an object; only the address is kept
+url,"{""url"": ""No Definido""}",NULL,As in text
+url,{},NULL,An object without an address
+url,NULL,NULL,The field isn't in the row
+code,700445042,700445042,"The entity's code in SECOP, as a whole number"
+code,ABC,ERROR,Not a number
