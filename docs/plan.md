@@ -11,11 +11,11 @@ Last updated: Dec 17, 2026.
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
-| 3 | Authentication, tests, Docker and CI | Not started |
+| 3 | Tests, CI, authentication and Docker | Next: 5 steps planned |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 3, starting with breaking it into steps.
+**Next:** milestone 3, step 1 (the testing approach and the first tests).
 
 ## How the work is organized
 
@@ -174,16 +174,25 @@ stopped and restarted; no automated tests yet.
 
 ---
 
-## Milestone 3: authentication, tests, Docker and CI
+## Milestone 3: tests, CI, authentication and Docker
 
-Not broken into steps yet. What it has to cover:
+| Step | Content | Deferred items | State |
+|---|---|---|---|
+| 1 | Testing approach (D6) and the first tests: cleaning rules, the newest-version rule, cursors, Colombian days | 22, 24, 25, part of 32 and 37 | Next |
+| 2 | Endpoint tests: what milestone 2 checked by hand | 3, 35, 36, 40, the rest of 32 and 37 | |
+| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 28 | |
+| 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | |
+| 5 | The API's Docker image (D8), built by CI too | | |
 
-- **API-key authentication** (D5, sketched): an `X-API-Key` header, only a hash of each key stored,
-  a small script to create keys. Docs and health endpoints stay public.
-- **Testing approach** (D6, not decided).
-- **Docker image and CI pipeline** (D8, not decided), with GitHub Actions.
-- **Logs and API keys** (D9): check that a key sent in the URL by mistake doesn't end up in the logs,
-  which include query strings.
+**Why this order.** Tests come first because everything after them changes code that only hand
+checks protect. CI comes before authentication so the biggest change is checked on every push. The
+image comes last because it packages the finished API, which milestone 4 deploys.
+
+To settle at the start of each step:
+- **Step 1:** which database the tests run against.
+- **Step 3:** what data `check_data` runs on in CI: made-up contracts or a fresh download.
+- **Step 4:** whether each key has a usage limit. And check that a key sent in the URL by mistake
+  doesn't end up in the logs, which include query strings (D9).
 
 ## Milestone 4: deployment
 

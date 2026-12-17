@@ -402,7 +402,8 @@ PostgreSQL's `sum(value)` match to the cent. What changed or was settled while b
 - **"Newest version wins" handles missing dates.** A third of the rows have no last-updated date, and a
   plain `stored < incoming` check is never true when a side is empty, so those rows could never be
   updated. A missing date now counts as the oldest, and on a tie the incoming row wins. The same rule
-  runs in Python (within a batch) and in SQL (across batches and runs), and a test checks they agree.
+  runs in Python (within a batch) and in SQL (across batches and runs). A test that the two
+  agree is planned (milestone 3, step 1).
 - **The load stops before writing** if more than 5% of rows are rejected, which would mean the source
   changed format.
 
