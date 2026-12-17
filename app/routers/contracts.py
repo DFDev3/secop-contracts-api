@@ -8,14 +8,15 @@ from sqlalchemy.orm import joinedload
 
 from app.days import signed_on_or_after, signed_on_or_before
 from app.db import SessionDep
+from app.errors import Problem
 from app.models import Contract
 from app.pagination import decode_cursor, encode_cursor
-from app.schemas import ContractFilters, ContractList, ContractOut
+from app.schemas import ContractFilters, ContractList, ContractOut, QueryText
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
 
 ContractId = Annotated[
-    str,
+    QueryText,
     Path(description="The contract's ID in SECOP.", examples=["CO1.PCCNTR.5488301"]),
 ]
 # The query parameters as one object. Query() tells FastAPI to fill it from the URL's query
@@ -82,7 +83,7 @@ def list_contracts(session: SessionDep, filters: Filters) -> ContractList:
 @router.get(
     "/{contract_id}",
     summary="Get one contract",
-    responses={404: {"description": "No contract has this ID"}},
+    responses={404: {"model": Problem, "description": "No contract has this ID"}},
 )
 def get_contract(contract_id: ContractId, session: SessionDep) -> ContractOut:
     """Returns one contract with the entity that signed it.

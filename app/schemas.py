@@ -27,6 +27,21 @@ from app.pagination import decode_cursor
 UtcDatetime = Annotated[AwareDatetime, AfterValidator(lambda moment: moment.astimezone(UTC))]
 
 
+def no_null_character(text: str) -> str:
+    """PostgreSQL text can't hold the null character, so nothing can match it: the query would
+    fail instead of finding nothing."""
+    if "\x00" in text:
+        raise ValueError("must not contain a null character")
+    return text
+
+
+# Types for request parameters. Each limit is what the database column can hold: a value outside
+# it is the client's mistake (422), and without the limit it fails in the query (500).
+QueryText = Annotated[str, AfterValidator(no_null_character)]
+EntityId = Annotated[int, Field(ge=1, le=2**63 - 1)]  # bigint
+Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]  # numeric(18, 2)
+
+
 class Schema(BaseModel):
     """Base for response models: they can be built straight from database objects."""
 
@@ -188,7 +203,7 @@ class SummaryFilters(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    contract_type: str | None = Field(
+    contract_type: QueryText | None = Field(
         None,
         description="Only contracts of this type. Matched exactly, capitals and accents "
         "included; `GET /summaries/by-type` lists the valid values.",
@@ -216,7 +231,7 @@ class EntityFilters(SummaryFilters):
     """The shared filters, and one entity: for the summaries where following a single entity
     makes sense (by month, by type). Not by entity, where it would leave one row."""
 
-    entity_id: int | None = Field(
+    entity_id: EntityId | None = Field(
         None, description="Only contracts signed by this entity (its code in SECOP)."
     )
 
@@ -230,14 +245,14 @@ class ContractFilters(SummaryFilters):
         description="Where to continue: the `next_cursor` of the previous page. "
         "Leave it out for the first page.",
     )
-    entity_id: int | None = Field(
+    entity_id: EntityId | None = Field(
         None, description="Only contracts signed by this entity (its code in SECOP)."
     )
-    min_value: Decimal | None = Field(
-        None, ge=0, description="Only contracts worth at least this much, in Colombian pesos."
+    min_value: Amount | None = Field(
+        None, description="Only contracts worth at least this much, in Colombian pesos."
     )
-    max_value: Decimal | None = Field(
-        None, ge=0, description="Only contracts worth at most this much, in Colombian pesos."
+    max_value: Amount | None = Field(
+        None, description="Only contracts worth at most this much, in Colombian pesos."
     )
 
     @field_validator("cursor")

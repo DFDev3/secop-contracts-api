@@ -34,6 +34,7 @@ def decode_cursor(cursor: str) -> tuple[datetime, str]:
         signed_at = datetime.fromisoformat(moment)
     except ValueError:  # bad base64, bad UTF-8, no separator, or not a date and time
         raise InvalidCursor("not a valid cursor") from None
-    if signed_at.tzinfo is None or not contract_id:
+    # PostgreSQL text can't hold a null character, so no real ID has one: the cursor is hand-made.
+    if signed_at.tzinfo is None or not contract_id or "\x00" in contract_id:
         raise InvalidCursor("not a valid cursor")
     return signed_at, contract_id

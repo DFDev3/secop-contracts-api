@@ -7,12 +7,12 @@ of one. `/health/ready` runs a real query, for when we want to know the whole ch
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import SessionDep
+from app.errors import UNAVAILABLE
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -30,14 +30,9 @@ def health() -> Health:
 @router.get(
     "/ready",
     summary="Can the API reach its database?",
-    responses={503: {"description": "The database can't be reached"}},
+    responses=UNAVAILABLE,
 )
 def ready(session: SessionDep) -> Health:
     """Runs `SELECT 1`. Answers 503 if the database can't be reached."""
-    try:
-        session.execute(text("SELECT 1"))
-    except SQLAlchemyError:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "The database can't be reached"
-        ) from None
+    session.execute(text("SELECT 1"))  # a failure becomes a 503 in app/errors.py
     return Health(status="ok")

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.days import signed_on_or_after, signed_on_or_before
 from app.db import SessionDep
+from app.errors import Problem
 from app.models import Contract, Entity
 from app.schemas import (
     EntityFilters,
@@ -24,6 +25,9 @@ router = APIRouter(prefix="/summaries", tags=["summaries"])
 
 Filters = Annotated[SummaryFilters, Query()]
 WithEntity = Annotated[EntityFilters, Query()]
+UNKNOWN_ENTITY = {
+    404: {"model": Problem, "description": "No entity with that `entity_id` is in the data."}
+}
 
 
 def apply_filters(query: Select, filters: SummaryFilters | EntityFilters) -> Select:
@@ -101,7 +105,7 @@ def summary_by_entity(session: SessionDep, filters: Filters) -> SummaryByEntity:
 @router.get(
     "/by-month",
     summary="Spending by month",
-    responses={404: {"description": "No entity with that `entity_id` is in the data."}},
+    responses=UNKNOWN_ENTITY,
 )
 def summary_by_month(session: SessionDep, filters: WithEntity) -> SummaryByMonth:
     """For each month: how many contracts were signed, their total value and their median
@@ -149,7 +153,7 @@ def summary_by_month(session: SessionDep, filters: WithEntity) -> SummaryByMonth
 @router.get(
     "/by-type",
     summary="Spending by contract type",
-    responses={404: {"description": "No entity with that `entity_id` is in the data."}},
+    responses=UNKNOWN_ENTITY,
 )
 def summary_by_type(session: SessionDep, filters: WithEntity) -> SummaryByType:
     """For each contract type: how many contracts, their total value and their median value,
