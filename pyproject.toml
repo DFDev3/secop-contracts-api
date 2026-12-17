@@ -15,6 +15,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "pytest>=9.2.0",
     "ruff>=0.17.4",
 ]
@@ -29,3 +30,5 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]          # so tests can import app and scripts
+filterwarnings = ["error"]  # a warning fails the run, so it gets fixed and not ignored

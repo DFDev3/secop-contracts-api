@@ -13,18 +13,14 @@ that reads many times more rows than it returns is the kind worth a closer look.
 It only reads, so it can also be pointed at the deployed database (M4).
 """
 
-import warnings
 from dataclasses import dataclass
 
+from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 
 from app.db import engine
 from app.main import app
 from app.pagination import encode_cursor
-
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")  # the test client's httpx notice (plan item 22)
-    from fastapi.testclient import TestClient
 
 
 @dataclass
