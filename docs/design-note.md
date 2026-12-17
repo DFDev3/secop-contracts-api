@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D7 and D9–D13 are made. D5, D6 and D8 come later. What is built, what comes next and
+Decisions D1–D4, D6, D7 and D9–D13 are made. D5 and D8 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -368,7 +368,7 @@ excluded from Git. Use the app token if one is set (`SOCRATA_APP_TOKEN`). Retry 
 API fails.
 
 **Step 2: clean and load.**
-- Turn "No Definido" and empty strings into `NULL`. Trim spaces. Normalize capitalization for
+- Turn "No Definido", "No Especificado" and empty strings into `NULL`. Trim spaces. Normalize capitalization for
   categories (so "terminado" becomes "Terminado").
 - Parse dates and amounts (`Decimal`), and extract the URL from its `{url: ...}` object.
 - Drop the personal fields listed in D2.
@@ -402,10 +402,15 @@ PostgreSQL's `sum(value)` match to the cent. What changed or was settled while b
 - **"Newest version wins" handles missing dates.** A third of the rows have no last-updated date, and a
   plain `stored < incoming` check is never true when a side is empty, so those rows could never be
   updated. A missing date now counts as the oldest, and on a tie the incoming row wins. The same rule
-  runs in Python (within a batch) and in SQL (across batches and runs). A test that the two
-  agree is planned (milestone 3, step 1).
+  runs in Python (within a batch) and in SQL (across batches and runs). Tests run the same
+  cases through both (D6).
 - **The load stops before writing** if more than 5% of rows are rejected, which would mean the source
   changed format.
+- **Changed in milestone 3, step 1 (Dec 17, 2026).** `No Especificado` counts as a missing value; it
+  was the type of one contract. A row is now also rejected when it has no contract ID, entity code or
+  entity name, when an amount doesn't fit its column, or when a time states its zone. That last one
+  would otherwise have been read as Colombian time, five hours off, with no error. None of
+  this happens in the sample. Every rule, with examples, is in [docs/cleaning/](cleaning/README.md).
 
 **What the loaded data showed (step 8, Dec 2–3, 2026).** Step 7 proved the data was copied
 faithfully. Step 8 looked at whether it makes sense, and found four things the API must handle:
@@ -533,6 +538,49 @@ when a filter changes. Revisited if the API gains private data or logins (plan, 
 *Sketch only. Decided in milestone 3.* The likely design: clients send `X-API-Key`. We store only a
 **hash** of each key, so a database leak doesn't leak usable keys. A small CLI script creates keys.
 The docs and health endpoints stay public.
+
+---
+
+## D6. Testing approach
+
+**Choice (Dec 17, 2026): pytest, with two kinds of test. Rules that need no database are tested
+alone. Everything that touches data is tested against a real PostgreSQL with made-up contracts, in a
+database of its own.** Built in milestone 3, step 1 (`tests/`). The endpoints' own tests are step 2.
+
+**Which database the tests use:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **A separate PostgreSQL database, with made-up data** ✅ | The same database as production. Expected results can be worked out by hand | Docker has to be running for those tests |
+| SQLite in memory | Fast, no Docker | Can't run the median, the generated time-zone column or our upsert as written: it would test another program |
+| The loaded sample | Nothing to set up | Expected results depend on the data, the tests could change it, and CI would have to download it |
+
+- **Built by the real migrations.** Each run drops the test database, creates it and runs every
+  migration, so each run also proves they work from nothing. Two more tests check that the tables
+  match the models and that every migration can be undone.
+- **Every test starts with empty tables.** They are emptied before each test. *Alternative:* undo each
+  test's transaction, which is faster, but the import commits its own transactions, so it wouldn't
+  be undone.
+- **It can't reach real data.** The tests replace the database setting before any of our code loads,
+  whatever `.env` says, and refuse to start if the database's name doesn't end in `_test`.
+- **No PostgreSQL means errors, not skipped tests.** A skipped test looks like a passing run.
+- **Warnings fail the run,** so they get dealt with while small. *Trade-off:* updating a library can
+  fail the tests until its warning is handled.
+
+**Documentation that the tests read.** The cleaning rules are tables in
+[docs/cleaning/](cleaning/README.md): which field fills each column, and each rule by example. The
+tests run every line, so the tables can't drift from the code, and Projects 2 and 3 can run the same
+examples against their own cleaning. *Why CSV:* GitHub shows it as a table, and dbt loads it
+directly.
+
+**One rule written twice, one set of cases.** "The newest copy of a contract wins" exists in Python
+(within an import) and in SQL (across imports). Both run the same six cases.
+
+**How we know the tests can fail.** For each group, the code was broken on purpose, one line at a
+time (33 ways in this step), and at least one test failed each time. Done by hand, not kept as a
+tool.
+
+**Not covered:** the download from datos.gov.co, and `scripts/check_data.py` itself.
 
 ---
 
@@ -773,7 +821,7 @@ doesn't exist; here the address is fine and the answer is "none".
 | Ignoring capitals and accents | Forgiving | Accents need a PostgreSQL extension, and more code |
 | Exactly, refusing unknown types with the list of valid ones | Strict and helpful | The valid types must be kept or looked up somewhere |
 
-Exact for now. Clients read the 18 valid types from `GET /summaries/by-type` (built in step 6,
+Exact for now. Clients read the 17 valid types from `GET /summaries/by-type` (built in step 6,
 D13).
 
 **A parameter the endpoint doesn't know:**
@@ -884,15 +932,17 @@ contracts (D2, "Checked in M2 step 7").
 ### By contract type (milestone 2, step 6, Dec 12, 2026)
 
 `GET /summaries/by-type`: count, total and median for each contract type, largest total first.
-- **It's how clients discover the valid `contract_type` values** (plan item 23, closed): the 18
+- **It's how clients discover the valid `contract_type` values** (plan item 23, closed): the 17
   names, exactly as the filter matches them. The filter's description points to it. *Alternative:*
   a bare list of names, which only answers "what can I type?".
 - **It separates spending from borrowing,** as D3 asked: the 80 bn public credit operation is its
   own row.
 - **What it shows:** the largest type by value is *Otro* ("Other"), 1,614 contracts worth 1,630 bn,
   more than the 42,484 service contracts (1,484 bn). Nearly a third of the money sits in a type
-  that says nothing about what was bought: a fact about how entities fill in SECOP. And
-  `No Especificado` appears as a type of its own, the cleaning gap of plan item 24.
+  that says nothing about what was bought: a fact about how entities fill in SECOP.
+- **One contract has no type.** It said `No Especificado`, which the cleaning now reads as missing
+  (D3). It shows as a row with `contract_type` `null`, so the counts still add up to every contract.
+  No filter value selects it.
 
 **One place for the summaries' filters.** With three summaries, the filter conditions are written
 once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/routers/summaries.py`.
@@ -901,9 +951,8 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 
 ---
 
-## D6, D8: pending
+## D8: pending
 
-- **D6, testing approach:** milestone 3.
 - **D8, Docker setup and CI pipeline:** milestones 3 and 4.
 
 ---

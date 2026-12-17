@@ -12,7 +12,8 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. Authentication, automated tests and CI (milestone 3) come next.
+is logged as JSON. Milestone 3 has started with automated tests; CI, authentication and the Docker
+image follow.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -47,6 +48,16 @@ each row it returns):
 uv run python -m scripts.explain_queries
 ```
 
+## Run the tests
+
+```
+uv run pytest
+```
+
+The tests use their own database, `secop_test`, in the same PostgreSQL container, created again on
+every run. They never touch the loaded sample. Without Docker, only the tests that need no database
+pass.
+
 ## Stack
 
 Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHub Actions · Google Cloud Run
@@ -55,6 +66,7 @@ Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHu
 
 - [Design note](docs/design-note.md): every design decision, the alternatives, and the trade-offs
 - [Plan](docs/plan.md): what is built, what comes next, and what is deferred
+- [Cleaning rules](docs/cleaning/README.md): how raw SECOP values become clean ones, by example
 
 ## Data source and license
 
