@@ -16,6 +16,7 @@ value can't be read and its whole row is rejected. Moments are written in UTC.
 | Rule | Why |
 |---|---|
 | No signing date, or no value: rejected | Every query sorts by one and adds up the other |
+| No contract ID, entity code or entity name: rejected | The database requires them: one such row would stop the whole load |
 | A negative value: rejected | It can't be a contract's value |
 | A value of 0: kept, and counted | Real contracts, such as loans of property |
 | Two copies of a contract: the one updated last wins | The source can repeat a contract |

@@ -161,8 +161,9 @@ class SummaryByMonth(Schema):
 class TypeSummary(Schema):
     """One contract type's contracts, added up."""
 
-    contract_type: str = Field(
-        description="The type, exactly as `contract_type` filters expect it.",
+    contract_type: str | None = Field(
+        description="The type, exactly as `contract_type` filters expect it. `null` adds up the "
+        "contracts whose type the source doesn't say; no filter value selects those.",
         examples=["Prestación de servicios"],
     )
     contracts: int = Field(description="How many contracts of this type.")

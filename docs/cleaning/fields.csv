@@ -1,13 +1,13 @@
 table,column,source_field,rule,required
 entities,id,codigo_entidad,code,yes
-entities,name,nombre_entidad,text,no
+entities,name,nombre_entidad,text,yes
 entities,nit,nit_entidad,text,no
 entities,department,departamento,text,no
 entities,city,ciudad,text,no
 entities,level,orden,category,no
 entities,sector,sector,category,no
 entities,branch,rama,category,no
-contracts,id,id_contrato,text,no
+contracts,id,id_contrato,text,yes
 contracts,entity_id,codigo_entidad,code,yes
 contracts,reference,referencia_del_contrato,text,no
 contracts,process_id,proceso_de_compra,text,no

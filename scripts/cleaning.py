@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-NULL_MARKERS = {"", "no definido"}  # compared case-insensitively
+NULL_MARKERS = {"", "no definido", "no especificado"}  # compared case-insensitively
+
+MAX_AMOUNT = Decimal("9999999999999999.99")  # what a numeric(18, 2) column holds (D2)
 
 # SECOP timestamps carry no zone. They are Colombian local time, and Colombia has been
 # UTC-5 all year since 1993 (no daylight saving), so a fixed offset is exact.
@@ -33,7 +35,12 @@ def clean_category(value: str | None) -> str | None:
 def parse_timestamp(value: str | None) -> datetime | None:
     """'2025-08-19T14:57:32.639' (Colombian time) -> an exact moment."""
     text = clean_text(value)
-    return datetime.fromisoformat(text).replace(tzinfo=COLOMBIA) if text else None
+    if text is None:
+        return None
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is not None:  # the source changed: reading it as Colombian would shift it
+        raise ValueError(f"a time with a zone: {value!r}")
+    return moment.replace(tzinfo=COLOMBIA)
 
 
 def parse_date(value: str | None) -> date | None:
@@ -53,7 +60,15 @@ def parse_money(value: str | None) -> Decimal | None:
         raise ValueError(f"not an amount: {value!r}") from None
     if not amount.is_finite():  # Decimal accepts 'NaN' and 'Infinity'
         raise ValueError(f"not an amount: {value!r}")
+    if abs(amount) > MAX_AMOUNT:
+        raise ValueError(f"an amount too large: {value!r}")
     return amount
+
+
+def parse_code(value: str | None) -> int | None:
+    """'700445042' -> 700445042."""
+    text = clean_text(value)
+    return int(text) if text else None
 
 
 def parse_yes_no(value: str | None) -> bool | None:
@@ -76,10 +91,19 @@ class Rejected(ValueError):
     """A row that breaks a rule. The message is the reason, counted in the report."""
 
 
+def required(value, what: str):
+    """The value, or Rejected if it's missing: the database column doesn't accept a NULL, and one
+    such row would make the whole load fail."""
+    if value is None:
+        raise Rejected(f"no {what}")
+    return value
+
+
 def to_entity(raw: dict) -> dict:
+    """One clean entity, or Rejected with the reason."""
     return {
-        "id": int(raw["codigo_entidad"]),
-        "name": clean_text(raw.get("nombre_entidad")),
+        "id": required(parse_code(raw.get("codigo_entidad")), "entity code"),
+        "name": required(clean_text(raw.get("nombre_entidad")), "entity name"),
         "nit": clean_text(raw.get("nit_entidad")),
         "department": clean_text(raw.get("departamento")),
         "city": clean_text(raw.get("ciudad")),
@@ -91,17 +115,13 @@ def to_entity(raw: dict) -> dict:
 
 def to_contract(raw: dict) -> dict:
     """One clean contract, or Rejected with the reason."""
-    signed_at = parse_timestamp(raw.get("fecha_de_firma"))
-    if signed_at is None:
-        raise Rejected("no signing date")
-    value = parse_money(raw.get("valor_del_contrato"))
-    if value is None:
-        raise Rejected("no value")
+    signed_at = required(parse_timestamp(raw.get("fecha_de_firma")), "signing date")
+    value = required(parse_money(raw.get("valor_del_contrato")), "value")
     if value < 0:
         raise Rejected("negative value")
     return {
-        "id": clean_text(raw.get("id_contrato")),
-        "entity_id": int(raw["codigo_entidad"]),
+        "id": required(clean_text(raw.get("id_contrato")), "contract ID"),
+        "entity_id": required(parse_code(raw.get("codigo_entidad")), "entity code"),
         "reference": clean_text(raw.get("referencia_del_contrato")),
         "process_id": clean_text(raw.get("proceso_de_compra")),
         "status": clean_category(raw.get("estado_contrato")),
@@ -145,9 +165,6 @@ def transform(rows: list[dict]) -> Result:
             entity = to_entity(raw)
         except Rejected as reason:
             result.rejected[str(reason)] += 1
-            continue
-        except KeyError as error:  # a required field isn't in the row at all
-            result.rejected[f"missing field: {error.args[0]}"] += 1
             continue
         except ValueError as error:  # a value that can't be parsed: say which and why
             result.rejected[f"malformed: {error}"] += 1

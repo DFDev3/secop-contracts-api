@@ -34,7 +34,7 @@ RULES = {
     "amount": (cleaning.parse_money, Decimal),
     "yes_no": (cleaning.parse_yes_no, {"true": True, "false": False}.__getitem__),
     "url": (cleaning.parse_url, str),
-    "code": (int, int),
+    "code": (cleaning.parse_code, int),
 }
 
 
@@ -56,6 +56,7 @@ def raw_row(**changes) -> dict:
     row = {
         "id_contrato": "CO1.PCCNTR.1",
         "codigo_entidad": "700000001",
+        "nombre_entidad": "Alcaldía",
         "fecha_de_firma": "2024-05-10T09:00:00.000",
         "valor_del_contrato": "1000",
     } | changes
@@ -101,10 +102,19 @@ def test_every_column_is_in_the_table():
 @pytest.mark.parametrize(
     "source_field", sorted({f["source_field"] for f in FIELDS if f["required"] == "yes"})
 )
-def test_a_row_without_a_required_field_is_rejected(source_field):
-    result = transform([raw_row(**{source_field: None})])
+@pytest.mark.parametrize("how", ["left out", "null", "a placeholder"])
+def test_a_row_without_a_required_field_is_rejected(source_field, how):
+    row = raw_row(**{source_field: None})
+    if how != "left out":
+        row[source_field] = None if how == "null" else "No Definido"
+
+    result = transform([row])
+
     assert result.contracts == {}
+    assert result.entities == {}
     assert result.rejected.total() == 1
+    (reason,) = result.rejected
+    assert reason.startswith("no ")  # says what is missing, not "malformed"
 
 
 # --- Whole rows --------------------------------------------------------------------------
