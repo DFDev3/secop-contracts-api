@@ -4,7 +4,7 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D7 and D10–D13 are made. D5, D6, D8 and D9 come later. What is built, what comes next and
+Decisions D1–D4, D7 and D9–D13 are made. D5, D6 and D8 come later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -105,6 +105,9 @@ secop-contracts-api/
 │   ├── schemas.py       # Pydantic models: what requests and responses look like
 │   ├── auth.py          # API-key check (D5)
 │   ├── pagination.py    # cursor encoding/decoding (D4)
+│   ├── days.py          # Colombian days as ranges of moments (D2)
+│   ├── errors.py        # one shape for every error (D9)
+│   ├── logs.py          # JSON logs and request IDs (D9)
 │   ├── scope.py         # what the summaries cover, from the latest import (D3, D13)
 │   └── routers/
 │       ├── health.py    # GET /health, GET /health/ready
@@ -150,11 +153,8 @@ API, and `/docs` serves the generated documentation. What was settled while buil
   `localhost` has two, so the local wait measured 20 seconds, and 10 with `127.0.0.1`.
   *Trade-off:* too short a limit would turn a slow wake-up into a false 503; too long keeps a
   client waiting. Revisiting the value is in the [plan](plan.md) (deferred work, item 4).
-- **Known limit: a connection that is already open has no timeout.** If the database freezes while
-  the pool holds a connection to it, the next query on that connection waits with no limit, and
-  `connect_timeout` doesn't apply because nothing new is being connected. Neon closes connections
-  when it suspends, so its normal sleep doesn't cause this; a network that drops packets silently
-  could. Not solved; tracked in the [plan](plan.md) (deferred work, item 2).
+- **Connections that are already open** had no time limit when this was built. They do since step 8
+  (D9, "Time limits").
 
 ---
 
@@ -571,6 +571,91 @@ Neon, so local and cloud behave the same.
 
 ---
 
+## D9. Errors and logs
+
+**Choice (Dec 17, 2026): every error answers with the same shape, the Problem Details standard
+(RFC 9457). Every request writes one line of JSON to stdout, tied to its response by a request ID.
+What went wrong inside goes to the log, never to the client.** Built in milestone 2, step 8
+(`app/errors.py`, `app/logs.py`, the limits in `app/db.py` and the parameter types in
+`app/schemas.py`).
+
+### The shape of an error
+
+```json
+{"title": "Unprocessable Content", "status": 422,
+ "detail": "limit: Input should be less than or equal to 100",
+ "errors": [{"parameter": "limit", "message": "Input should be less than or equal to 100"}]}
+```
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Problem Details, RFC 9457** ✅ | A published standard; `detail` is always text | Slightly longer; its own content type, `application/problem+json` |
+| Our own (`{"error": {"code", "message"}}`) | Short; codes a program can check | One more private format to learn and document |
+| FastAPI's default | No code | Two shapes: `detail` is a list for validation errors and text for the rest |
+
+`errors` is an addition the standard allows, present only when parameter validation fails. The
+standard's `type` field, a link identifying the kind of error, is left out: the status code and
+`detail` say enough here. Endpoints still raise `HTTPException`; handlers turn every kind of error
+into a response, unknown URLs included, so the shape is written once. The generated docs show it.
+
+### Which status for which failure
+
+| What happened | Answer | Logged |
+|---|---|---|
+| A parameter is wrong, unknown, or can't be stored in its column | 422 | The request line |
+| The contract, entity or URL doesn't exist | 404 | The request line |
+| The database can't be reached, cut the connection, or took too long | 503 | The driver's reason, on one line |
+| Anything else: a bug | 500 | The full stack trace |
+
+- **503 and 500 mean different things:** "try again" and "we have a bug". Wrong SQL or a missing
+  table stays a 500, because trying again won't help. *Known imprecision:* a wrong database
+  password also answers 503, since the driver reports it like any failed connection; the log has
+  the reason.
+- **No stack trace for a 503.** In an outage every request fails for the same reason.
+- **Parameters are limited to what their columns hold:** entity IDs to `bigint`, amounts to
+  `numeric(18, 2)`, and no null character in text. Without the limits those values passed
+  validation, failed in the query and answered 500 for a client's mistake. *Side effect:* an amount
+  with more than two decimals is refused.
+
+### Logs
+
+- **JSON on stdout.** Cloud Run collects stdout, and Cloud Logging reads `severity`, `message` and
+  `time` from each line. Each request line also has `request_id`, `method`, `path`, `route` (the
+  URL's pattern, which groups requests), `query`, `status` and `duration_ms`. **These names are a
+  contract:** Project 4 will query them in BigQuery. *Trade-off:* harder to read in a local
+  terminal than Uvicorn's own lines, which they replace.
+- **A request ID,** returned as `X-Request-ID` and present on every log line of that request, so a
+  reported problem can be found. Always generated here: one sent by a client is ignored, so nobody
+  can plant misleading IDs.
+- **Not logged:** IP addresses (personal data we don't need) and headers (API keys will travel in
+  one, D5). Query strings are logged, cut at 500 characters, because they say what was asked.
+- **Set up when the server starts, not on import,** so scripts that import the app keep clean
+  output. *Trade-off:* Uvicorn's first two lines are still plain text.
+
+### Time limits
+
+| Failure | Who notices | Limit | Measured |
+|---|---|---|---|
+| A new connection gets no answer | Our side | 10 s per address (D1) | 20 s on `localhost`, which has two |
+| A query runs too long | PostgreSQL, which cancels it | 5 s (`statement_timeout`) | A 20 s query stopped at 5.0 s |
+| The other end of an open connection vanished | Our operating system | About 10 s (TCP keepalives, `tcp_user_timeout`) | 11 s; without the limit, still waiting at 60 s |
+
+- **Why 5 seconds:** the slowest query takes about 75 ms, and about half a second with nothing in
+  memory. Reaching 5 s means something is wrong.
+- **The last row was measured with `psql` on Linux,** with the same settings, not through the API.
+  `tcp_user_timeout` only exists on Linux, where the API is deployed.
+- **Consequence for Neon: use the direct address, not the pooled one.** Neon's pooler
+  [accepts only a few settings](https://neon.com/docs/connect/connection-errors) when a connection
+  opens, and `statement_timeout` isn't among them. The app has its own pool. *Alternative:* set the
+  limit inside every transaction, which works with the pooler and costs an extra trip to the
+  database per request.
+- **Known limit: a frozen database.** If PostgreSQL stops but its machine's network still answers
+  (reproduced with `docker pause`), no limit applies and a query waits. Covering it needs a timer of
+  our own around every query, for a failure that should be very rare on a managed database. Cloud
+  Run's request time limit will at least answer the client (plan items 16 and 39).
+
+---
+
 ## D10. A small demo page
 
 **Choice (Dec 8, 2026): one static page that uses the API, built last and kept small.** The project
@@ -644,8 +729,8 @@ one query and one per row (the "N+1" problem), so it matters most for `GET /cont
 capitals. Its description says that a contract outside the sample answers 404 even though it exists
 in SECOP (D3).
 
-Checked by hand against a running server. Still open, and in the [plan](plan.md) (deferred work,
-item 20): with the database stopped, this endpoint answers a bare 500, not a 503.
+Checked by hand against a running server. With the database stopped it answered a bare 500 at first;
+since step 8 every endpoint answers 503 (D9).
 
 ---
 
@@ -811,16 +896,14 @@ contracts (D2, "Checked in M2 step 7").
 **One place for the summaries' filters.** With three summaries, the filter conditions are written
 once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/routers/summaries.py`.
 
-**Not settled here:** errors answer in two shapes (a list for validation errors, plain text for the
-rest), plan item 34.
+**Errors** answered in two shapes when this was built; step 8 gave them one (D9).
 
 ---
 
-## D6, D8, D9: pending
+## D6, D8: pending
 
 - **D6, testing approach:** milestone 3.
 - **D8, Docker setup and CI pipeline:** milestones 3 and 4.
-- **D9, errors and logs:** milestones 2 and 3.
 
 ---
 

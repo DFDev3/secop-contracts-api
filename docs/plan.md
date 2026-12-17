@@ -3,26 +3,27 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 13, 2026.
+Last updated: Dec 17, 2026.
 
 ## Where things stand
 
 | Milestone | Content | State |
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
-| 2 | The core API | 🚧 In progress: steps 1 to 7 of 8 done |
+| 2 | The core API | ✅ Done (Dec 17, 2026) |
 | 3 | Authentication, tests, Docker and CI | Not started |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 2, step 8 (error responses and logging, D9).
+**Next:** milestone 3, starting with breaking it into steps.
 
 ## How the work is organized
 
 A milestone is broken into steps, and a step into batches. A batch is one small, coherent piece
 (usually one file or one idea) that is built, checked and explained before the next one starts.
-When all the batches of a step are done, the step is committed and reviewed as a whole, and only
-then does the next step begin.
+Each batch is its own commit, made once it has been explained and accepted. The last batch of a step
+is its documentation. The step is then pushed and reviewed as a whole, and only then does the next
+one begin. (Until milestone 2, each step was one commit.)
 
 Anything noticed along the way that belongs to a later step goes into "Deferred work" below, so it
 is planned and not just remembered.
@@ -48,7 +49,7 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 
 ---
 
-## Milestone 2: the core API 🚧
+## Milestone 2: the core API ✅
 
 | Step | Content | State |
 |---|---|---|
@@ -59,7 +60,7 @@ Result: 50,724 contracts from 81 entities, 0 rows rejected.
 | 5 | `GET /summaries/by-entity`, with the `scope` object | ✅ Done (Dec 12, 2026) |
 | 6 | `GET /summaries/by-month`, and `GET /summaries/by-type` (item 23) | ✅ Done (Dec 12, 2026) |
 | 7 | `EXPLAIN` on every endpoint's query; add an index only where one is shown to be needed | ✅ Done (Dec 13, 2026) |
-| 8 | Error responses and logging (D9) | Next |
+| 8 | Error responses and logging (D9) | ✅ Done (Dec 17, 2026) |
 
 ### Step 1, as built
 
@@ -84,7 +85,7 @@ Checked by hand against a running server; there are no automated tests yet (see 
 | 4 | Design note (D11, and supplier names in D2), this plan |
 
 Two items were raised and closed inside the step: how moments are written (always UTC, D11), and
-recording that suppliers' names are published (D2). One was raised and deferred: item 20 below.
+recording that suppliers' names are published (D2). One was raised and deferred: item 20 (closed in step 8).
 Checked by hand; no automated tests yet.
 
 ### Step 3, as built
@@ -156,6 +157,21 @@ range, D2) and whether `contract_type` needs an index (yes, D2). Closed by the s
 Item 16 was narrowed: the index on `value` is measured and not added. One was deferred: item 37.
 Checked against the previous behaviour on every day of the data, by hand; no automated tests yet.
 
+### Step 8, as built
+
+| Batch | Content |
+|---|---|
+| 1 | `app/errors.py`: every error as Problem Details (RFC 9457), in the responses and the docs |
+| 2 | `app/logs.py`: one JSON line per request on stdout, and a request ID returned in `X-Request-ID` |
+| 3 | 503 on every endpoint when the database can't be reached, 500 for a bug, the cause logged; parameters limited to what their columns hold |
+| 4 | Time limits on queries and on connections whose other end has vanished (`app/db.py`) |
+| 5 | Design note (D9), this plan, README |
+
+Closed by the step: items 1, 2, 20, 26, 34 and 38 (bad values that answered 500, found in batch 1).
+Items 6 and 9, built in earlier steps, left the list too. Deferred: items 39 and 40, and the
+frozen-database case, added to item 16. Checked by hand on a running server, with the database
+stopped and restarted; no automated tests yet.
+
 ---
 
 ## Milestone 3: authentication, tests, Docker and CI
@@ -166,7 +182,8 @@ Not broken into steps yet. What it has to cover:
   a small script to create keys. Docs and health endpoints stay public.
 - **Testing approach** (D6, not decided).
 - **Docker image and CI pipeline** (D8, not decided), with GitHub Actions.
-- **Errors and logs** (D9), whatever milestone 2 leaves open.
+- **Logs and API keys** (D9): check that a key sent in the URL by mistake doesn't end up in the logs,
+  which include query strings.
 
 ## Milestone 4: deployment
 
@@ -203,16 +220,12 @@ list and into the step that built it.
 
 | # | Item | Why it matters | Planned for | Found |
 |---|---|---|---|---|
-| 1 | Log the real database error when `/health/ready` answers 503 | The endpoint hides the error from the client, correctly, but also throws it away. A 503 in production can't be diagnosed | M2, step 8 | M2 step 1 |
-| 2 | A time limit on queries sent over a connection that is already open | `connect_timeout` only covers opening a connection. If the database stops answering while the pool holds a connection, the next query waits with no limit. Rare on Neon, which closes connections when it suspends | M2, step 8; decide there whether to solve it or record it in the scale note | M2 step 1 |
 | 3 | Automated tests for steps 1 to 3: both health endpoints, the 503, that a session is closed after a failed request, `GET /contracts/{id}` (found, not found), that moments come out in UTC whatever the connection's time zone, and `GET /contracts`: each filter, filters combined, the Colombian-day edge (signed late on a month's last day), and every refusal (unknown parameter, bad value, range the wrong way round) | Everything so far was checked by hand and could break without anyone noticing | M3 (testing, D6) | M2 steps 1–3 |
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
-| 20 | Answer 503, in the same JSON shape as other errors, when the database can't be reached | Only `/health/ready` catches database errors. Any other endpoint lets them through, and the client gets a bare `500 Internal Server Error` in plain text: "we have a bug", when the truth is "try again later". Handle it once for the whole app | M2, step 8 | M2 step 2 |
 | 22 | Use `httpx2` for the test client | FastAPI's test client warns that using it with `httpx` is deprecated and asks for `httpx2`. Only a warning today, but it would be the first thing met when writing tests | M3 (testing, D6) | M2 step 3 |
 | 24 | Treat `No Especificado` as a missing value in the cleaning rules, and reload | One contract has this contract type. The cleaning turns `No Definido` into NULL but doesn't know this placeholder. Check the other category columns for more of them at the same time | Before the first load into Neon (M4), ideally with the cleaning tests in M3 | M2 step 3 |
 | 25 | Write the cleaning rules down as a table (field, rule, example in and out), and build the cleaning tests from the same examples | Projects 2 and 3 clean the same data and can reuse the rules and their examples | M3, with the tests | Roadmap |
-| 26 | Logs as JSON lines on stdout, with stable field names | Cloud Logging can then export them to BigQuery for Project 4's monitoring | M2, step 8 (D9) | Roadmap |
 | 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
 | 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | CI and local development then match when Project 4 adds embeddings | M3, with CI | Roadmap |
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
@@ -220,10 +233,11 @@ list and into the step that built it.
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
 | 32 | Automated tests for step 4: the cursor round trip (moment to the microsecond), unreadable cursors refused with a 422, walking every page of a filtered search against SQL (nothing repeated or missing), `next_cursor` `null` on the last page (including when the count equals `limit`), and contracts sharing a signing moment | The checks so far were by hand. The round trip and the page walk are exactly what a later change could break silently | M3 (testing, D6) | M2 step 4 |
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented | Not placed yet: only if the API ever loads another slice | M2 step 5 |
-| 34 | One shape for every error response | A validation 422 says its reason as a list (`{"detail": [{"msg": ...}]}`); a 404, a 503 and the summaries' "dates outside the data" 422 say it as plain text (`{"detail": "..."}`). A client has to handle both. Pick one shape and use it everywhere, together with item 20 | M2, step 8 (D9) | M2 step 5 |
 | 35 | Automated tests for step 5: the import records itself (and only when it finishes), `scope` from the latest import and the 503 with none, the summary against SQL (count, total, median, order), each filter, `scope` narrowed to the filters, the 422 for dates outside the data, and that `/contracts` keeps its refusals after sharing the filters model | Checked by hand so far. The median and the narrowed `scope` are easy to break without noticing | M3 (testing, D6) | M2 step 5 |
 | 36 | Automated tests for step 6: monthly figures against SQL, a contract signed in the evening of a month's last day counted in that month, empty months filled from `scope`'s dates (at the edges too), the 404 for an unknown entity, the summary by type against SQL, and that every listed type works as a `contract_type` filter | Checked by hand so far. The month boundary and the filled months are the parts a later change could break silently | M3 (testing, D6) | M2 step 6 |
 | 37 | Automated tests for step 7: a contract signed at 23:59 and at 00:00 Colombian time on a range's edges is in or out as expected, with the connection set to another time zone too; `signed_to` far in the future (`9999-12-31`) doesn't fail; and, optionally, that the list filtered by an old month or a rare type reads a small number of rows (from `EXPLAIN`) | The `signed_at` range must keep meaning "the Colombian day", and nothing checks that the indexes keep being used | M3 (testing, D6) | M2 step 7 |
+| 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
+| 40 | Automated tests for step 8: the error shape for each kind of error (unknown URL, 404, 422 with and without `errors`, 503, 500), that the cause never reaches the client, the bad values that used to answer 500, the fields of a request's log line, the request ID matching between response and log, and a slow query cancelled | Checked by hand so far. The log's field names and the error shape are promises to others | M3 (testing, D6) | M2 step 8 |
 
 ### Already promised in the design note
 
@@ -231,13 +245,11 @@ Commitments the design note makes about later work, collected here so they aren'
 
 | # | Item | Planned for | Design note |
 |---|---|---|---|
-| 6 | Let users filter or group by `contract_type`, since loans are recorded as contracts | M2, steps 3 and 5–6 | D3, what the data showed |
-| 9 | Days and months in the API come from `signed_on`, never from the UTC date | M2, steps 3 and 6 | D2, D3 |
 | 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |
 | 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |
 | 15 | Architecture diagram | Not placed yet | D1, structure |
-| 16 | Scale note: sync versus async, files by feature, `COPY` for bulk loads, and an index on `value` (measured in M2 step 7 and not added on the sample: it only helps a search by amount alone that matches few contracts) | Not placed yet | D1, D2, D3 |
+| 16 | Scale note: sync versus async, files by feature, `COPY` for bulk loads, and an index on `value` (measured in M2 step 7 and not added on the sample: it only helps a search by amount alone that matches few contracts), and a frozen database whose network still answers, which no time limit covers (M2 step 8) | Not placed yet | D1, D2, D3, D9 |
 
 ---
 
@@ -249,5 +261,6 @@ sample, and the full dataset (5.7 million rows) goes to BigQuery in Project 2, n
 database.
 
 Decisions here that the later projects depend on are tracked with the rest of the deferred work,
-as items 25 to 30: the cleaning rules as a table, JSON logs, `.jsonl` raw pages, the pgvector
+as items 25 and 27 to 30: the cleaning rules as a table, `.jsonl` raw pages, the pgvector
 image, recording cloud settings, and a deterministic tie-breaker for duplicate contracts.
+The JSON logs (item 26) are built (D9).

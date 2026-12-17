@@ -8,11 +8,11 @@ from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 > Totals and summaries are true for that slice only. They are **not** Colombian national totals.
 
 **Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
-PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) has started:
+PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) is done too:
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
-query has been checked with `EXPLAIN` and indexed where it needed it; error responses (step 8)
-come next.
+query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
+is logged as JSON. Authentication, automated tests and CI (milestone 3) come next.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
