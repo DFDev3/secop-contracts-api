@@ -1,0 +1,58 @@
+# Checks every push on a clean Linux machine (D8).
+name: CI
+
+on: push
+
+# All this needs is to read the code. GitHub's token could do more; here it can't.
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1" # fail if uv.lock doesn't match pyproject.toml, instead of updating it
+
+# Actions are other people's code. Each is pinned to one exact commit, because a version tag can be
+# moved to different code later. The comment says which version that commit is.
+jobs:
+  lint:
+    name: Linter and formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17 # the same as docker-compose.yml
+        env:
+          POSTGRES_USER: secop
+          POSTGRES_PASSWORD: secop # this database exists only while the job runs
+          POSTGRES_DB: secop
+        ports:
+          - 5432:5432
+        # The steps start once PostgreSQL answers.
+        options: >-
+          --health-cmd "pg_isready -U secop -d secop"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Builds the test database with every migration, so it checks those too (D6).
+      - run: uv run pytest --cov --durations=5
