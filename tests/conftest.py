@@ -33,6 +33,7 @@ from alembic.config import Config  # noqa: E402
 
 from app.auth import hash_key, new_key  # noqa: E402
 from app.db import engine, get_session  # noqa: E402
+from app.limits import rate_limit  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import ApiKey, Base  # noqa: E402
 
@@ -82,7 +83,8 @@ def db(database) -> Session:
 
 @pytest.fixture
 def key(db) -> str:
-    """A valid API key."""
+    """A valid API key, with none of its requests used."""
+    rate_limit.windows.clear()  # it remembers keys by number, and every test's first key is 1
     key = new_key()
     db.add(ApiKey(name="Tests", key_start=key[:12], key_hash=hash_key(key)))
     db.commit()

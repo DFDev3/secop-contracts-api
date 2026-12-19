@@ -14,6 +14,7 @@ from fastapi.security import APIKeyHeader
 from sqlalchemy import select
 
 from app.db import SessionDep
+from app.limits import rate_limit
 from app.models import ApiKey
 
 # Says what the text is, to a person and to the tools that search code for leaked keys.
@@ -57,8 +58,9 @@ def hide_keys(text: str) -> str:
 def require_key(
     request: Request, session: SessionDep, key: Annotated[str | None, Security(key_header)]
 ) -> None:
-    """Let the request through only with a key that exists and wasn't revoked. Added to whole
-    routers in app/main.py, so it runs before the endpoint and before its parameters are checked."""
+    """Let the request through only with a key that exists, wasn't revoked and is within its
+    limit. Added to whole routers in app/main.py, so it runs before the endpoint and before its
+    parameters are checked."""
     if not key:
         raise refused("This endpoint needs an API key, in the X-API-Key header.")
     key_id = session.scalar(
@@ -68,6 +70,13 @@ def require_key(
         # The same answer for a wrong key and a revoked one: which of the two is in our records.
         raise refused("This API key isn't valid.")
     request.state.key_id = key_id  # for the request's log line (app/logs.py)
+    if seconds := rate_limit.wait(key_id):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"This API key has used its {rate_limit.limit} requests for this minute. "
+            f"Try again in {seconds} s.",
+            headers={"Retry-After": str(seconds)},  # the same, for programs
+        )
 
 
 def refused(detail: str) -> HTTPException:

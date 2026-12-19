@@ -278,6 +278,7 @@ list and into the step that built it.
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented. The tiny sample in `tests/sample/` is one more set of files that could be loaded by mistake | Not placed yet: only if the API ever loads another slice | M2 step 5 |
 | 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
 | 42 | Dependabot: grouped monthly pull requests that update the libraries and the pinned GitHub Actions, tested by CI | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own | M4, before the API goes public | M3 step 3 |
+| 43 | Keep API keys out of Cloud Run's own request logs (exclude those logs, or clean them) | Cloud Run records every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; Cloud Run's doesn't | M4 | M3 step 4 |
 
 ### Already promised in the design note
 

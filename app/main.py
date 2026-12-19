@@ -10,11 +10,18 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 
 from app.auth import require_key
-from app.errors import INVALID_PARAMETERS, NO_VALID_KEY, UNAVAILABLE, use_problem_details
+from app.errors import (
+    INVALID_PARAMETERS,
+    NO_VALID_KEY,
+    TOO_MANY_REQUESTS,
+    UNAVAILABLE,
+    use_problem_details,
+)
+from app.limits import REQUESTS_PER_MINUTE
 from app.logs import RequestLog, set_up_logging
 from app.routers import contracts, health, summaries
 
-DESCRIPTION = """
+DESCRIPTION = f"""
 Search, filter and summarize Colombian public contracts from SECOP II open data.
 
 **Data scope.** This API serves a sample, not national data: every SECOP II contract signed in
@@ -22,7 +29,7 @@ Search, filter and summarize Colombian public contracts from SECOP II open data.
 summaries are true for that slice only.
 
 **Access.** Every endpoint that returns data needs an API key, in the `X-API-Key` header. Here, use
-the *Authorize* button.
+the *Authorize* button. Each key may make {REQUESTS_PER_MINUTE} requests a minute.
 
 Source: *SECOP II – Contratos Electrónicos* (datos.gov.co, dataset `jbjy-vk9h`), published by
 Colombia Compra Eficiente under CC BY-SA 4.0.
@@ -50,5 +57,5 @@ for router in (contracts.router, summaries.router):
     app.include_router(
         router,
         dependencies=[Depends(require_key)],
-        responses=NO_VALID_KEY | INVALID_PARAMETERS | UNAVAILABLE,
+        responses=NO_VALID_KEY | INVALID_PARAMETERS | TOO_MANY_REQUESTS | UNAVAILABLE,
     )
