@@ -2,19 +2,17 @@
 
 Each check is a SQL query that counts offending rows. An "error" check must count 0; a
 "warn" check is reported but doesn't fail the run. The exit code is 1 if any error check
-fails, so the same command can gate CI later (M3).
+fails, so the same command can gate CI.
 
     uv run python -m scripts.check_data
 """
 
-import json
 import sys
-from datetime import date
+from collections.abc import Mapping
 
 from sqlalchemy import Connection, text
 
 from app.db import engine
-from scripts.import_secop import RAW_DIR
 
 CHECKS = [  # (severity, what it counts, SQL)
     (
@@ -52,7 +50,12 @@ CHECKS = [  # (severity, what it counts, SQL)
 ]
 
 
-def run_checks(conn: Connection, slice_: dict) -> int:
+# What the database says it holds, not the files in data/raw/: those can be missing (in CI, on
+# another machine) or belong to a download that was never loaded.
+LOADED_SLICE = "SELECT department, date_from, date_to FROM imports ORDER BY id DESC LIMIT 1"
+
+
+def run_checks(conn: Connection, slice_: Mapping) -> int:
     """Print each check's result; return how many error checks failed."""
     failed = 0
     for severity, description, sql in CHECKS:
@@ -64,13 +67,10 @@ def run_checks(conn: Connection, slice_: dict) -> int:
 
 
 def main() -> None:
-    manifest = json.loads((RAW_DIR / "manifest.json").read_text(encoding="utf-8"))
-    slice_ = {
-        "department": manifest["department"],
-        "date_from": date.fromisoformat(manifest["date_from"]),
-        "date_to": date.fromisoformat(manifest["date_to"]),
-    }
     with engine.connect() as conn:
+        slice_ = conn.execute(text(LOADED_SLICE)).mappings().first()
+        if slice_ is None:
+            sys.exit("No import is recorded, so there is nothing to check.")
         failed = run_checks(conn, slice_)
     sys.exit(1 if failed else 0)
 

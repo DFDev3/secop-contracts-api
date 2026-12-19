@@ -173,6 +173,18 @@ def test_a_failed_download_keeps_the_last_one(source, raw_dir, monkeypatch):
     assert {path.name: path.read_bytes() for path in raw_dir.iterdir()} == before
 
 
+def test_a_download_that_finds_nothing_keeps_the_last_one(db, source, raw_dir, monkeypatch):
+    """Most likely a misspelled department."""
+    save(raw_dir, some_rows(good=1))
+    source.answers = [[]]
+
+    with pytest.raises(SystemExit, match="no contracts found for 'Norte de Santandr'"):
+        run(monkeypatch, "--department", "Norte de Santandr")
+
+    assert len(list(raw_dir.glob("page_*.json"))) == 1
+    assert count(db, Import) == 0
+
+
 # --- The whole command ---------------------------------------------------------------------
 
 
@@ -205,6 +217,15 @@ def test_skip_download_asks_the_source_for_nothing(db, source, raw_dir, monkeypa
     run(monkeypatch, "--skip-download")
     assert source.requests == []
     assert count(db, Contract) == 1
+
+
+def test_files_from_another_folder(db, source, raw_dir, tmp_path, monkeypatch):
+    save(raw_dir, some_rows(good=1))
+    save(tmp_path / "other", some_rows(good=3))
+    run(monkeypatch, "--from-dir", str(tmp_path / "other"))
+    assert source.requests == []
+    assert count(db, Contract) == 3
+    assert raw_dir.exists()
 
 
 def test_a_company_number_is_requested_but_never_a_persons(source):

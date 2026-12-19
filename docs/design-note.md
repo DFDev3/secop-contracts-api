@@ -437,7 +437,7 @@ not include later additions), 170 are worth 0 without being *comodato* (free loa
 
 **Data checks:** `uv run python -m scripts.check_data` runs after a load. *Error* checks must find
 nothing (every contract inside the slice's dates in Colombian time, every entity in the slice's
-department, no entity without contracts); the slice comes from the download's manifest. *Warning*
+department, no entity without contracts); the slice comes from the latest import record. *Warning*
 checks count the oddities above without blocking. The command exits with code 1 if any error check
 fails, so CI can use it as a gate. Constraints check each row as it is written; these checks cover
 what constraints can't: the whole dataset, in its context.

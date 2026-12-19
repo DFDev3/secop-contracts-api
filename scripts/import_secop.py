@@ -6,6 +6,7 @@ Step 2, clean and load: rules in scripts/cleaning.py, then batched upserts into 
 Run from the project root, as a module (so `app` can be imported):
     uv run python -m scripts.import_secop                  # download, then load
     uv run python -m scripts.import_secop --skip-download  # reload from data/raw/
+    uv run python -m scripts.import_secop --from-dir tests/sample  # load other files
 """
 
 import argparse
@@ -127,6 +128,12 @@ def download(department: str, date_from: str, date_to: str) -> int:
             if len(page) < PAGE_SIZE:
                 break
 
+    if total == 0:  # likely a misspelled department: keep the previous download
+        raise SystemExit(
+            f"Stopped: no contracts found for {department!r}, {date_from} to {date_to}. "
+            "Nothing was replaced or loaded."
+        )
+
     manifest = {
         "dataset": "jbjy-vk9h",
         "department": department,
@@ -142,11 +149,11 @@ def download(department: str, date_from: str, date_to: str) -> int:
     return total
 
 
-def read_raw() -> tuple[dict, list[dict]]:
+def read_raw(folder: Path) -> tuple[dict, list[dict]]:
     """The manifest and all downloaded rows, checked against it."""
-    manifest = json.loads((RAW_DIR / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     rows = []
-    for path in sorted(RAW_DIR.glob("page_*.json")):
+    for path in sorted(folder.glob("page_*.json")):
         rows += json.loads(path.read_text(encoding="utf-8"))
     if len(rows) != manifest["rows"]:
         raise RuntimeError(f"{len(rows)} rows on disk, manifest says {manifest['rows']}")
@@ -229,14 +236,16 @@ def main() -> None:
     parser.add_argument("--department", default="Norte de Santander")
     parser.add_argument("--from", dest="date_from", default="2024-01-01")
     parser.add_argument("--to", dest="date_to", default="2025-12-31")
-    parser.add_argument("--skip-download", action="store_true", help="load data/raw/ as it is")
+    files = parser.add_mutually_exclusive_group()
+    files.add_argument("--skip-download", action="store_true", help="load data/raw/ as it is")
+    files.add_argument("--from-dir", type=Path, help="load this folder instead of downloading")
     args = parser.parse_args()
 
-    if not args.skip_download:
+    if not args.skip_download and not args.from_dir:
         total = download(args.department, args.date_from, args.date_to)
         print(f"Downloaded {total} rows to {RAW_DIR}")
 
-    manifest, rows = read_raw()
+    manifest, rows = read_raw(args.from_dir or RAW_DIR)
     result = transform(rows)
     report(rows, result)
     rejected = sum(result.rejected.values())
