@@ -1,0 +1,7 @@
+# What Docker may copy into the image: nothing, except the lines starting with "!".
+# A list of what's allowed can't forget a secret (.env) or the downloaded data.
+*
+!app
+!pyproject.toml
+!uv.lock
+**/__pycache__

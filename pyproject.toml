@@ -3,10 +3,9 @@ name = "secop-contracts-api"
 version = "0.1.0"
 description = "Public REST API to search, filter and summarize Colombian public contracts (SECOP II open data)"
 requires-python = ">=3.13"
+# What the API needs to answer requests. Only these go into its Docker image.
 dependencies = [
-    "alembic>=1.20.1",
     "fastapi>=0.162.4",
-    "httpx>=0.28.1",
     "psycopg[binary]>=3.3.8",
     "pydantic-settings>=2.16.2",
     "sqlalchemy>=2.0",
@@ -14,12 +13,20 @@ dependencies = [
 ]
 
 [dependency-groups]
+# For the migrations and the import, which run from our machine or CI, never inside the API.
+data = [
+    "alembic>=1.20.1",
+    "httpx>=0.28.1",
+]
 dev = [
     "httpx2>=2.18.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
 ]
+
+[tool.uv]
+default-groups = ["data", "dev"]  # what a plain `uv sync` or `uv run` installs
 
 [tool.ruff]
 line-length = 100
