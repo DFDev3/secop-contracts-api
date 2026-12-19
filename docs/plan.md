@@ -180,7 +180,7 @@ stopped and restarted; no automated tests yet.
 |---|---|---|---|
 | 1 | Testing approach (D6) and the first tests: cleaning rules, the newest-version rule, cursors, Colombian days | 22, 24, 25, part of 32, 35 and 37 | ✅ Done (Dec 17, 2026) |
 | 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | ✅ Done (Dec 19, 2026) |
-| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 28, 41 | Next |
+| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 41 | 🚧 In progress |
 | 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | |
 | 5 | The API's Docker image (D8), built by CI too | | |
 
@@ -189,7 +189,9 @@ checks protect. CI comes before authentication so the biggest change is checked 
 image comes last because it packages the finished API, which milestone 4 deploys.
 
 To settle at the start of each step:
-- **Step 3:** what data `check_data` runs on in CI: made-up contracts or a fresh download.
+- **Step 3 (settled):** `check_data` runs in CI on a tiny made-up sample kept in the repository, not
+  on a fresh download, so CI doesn't fail when datos.gov.co is down. The real data is still checked
+  after each real import.
 - **Step 4:** whether each key has a usage limit. And check that a key sent in the URL by mistake
   doesn't end up in the logs, which include query strings (D9).
 
@@ -257,7 +259,7 @@ list and into the step that built it.
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 | 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
-| 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | CI and local development then match when Project 4 adds embeddings | M3, with CI | Roadmap |
+| 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | Project 4 needs it for embeddings. Moved from M3: nothing uses it yet, CI and local development already match on `postgres:17`, and changing the image may mean reloading the sample | Project 4 | Roadmap |
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
