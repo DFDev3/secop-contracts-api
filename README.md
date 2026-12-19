@@ -14,8 +14,8 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. In milestone 3, the automated tests are done; CI, authentication and the Docker
-image follow.
+is logged as JSON. In milestone 3, the automated tests and CI are done; authentication and the
+Docker image follow.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -63,6 +63,9 @@ pass. To see which lines no test runs:
 ```
 uv run pytest --cov
 ```
+
+GitHub runs the same tests on every push, together with the linter and the data checks, which it
+runs on a [tiny made-up sample](tests/sample/README.md).
 
 ## Stack
 

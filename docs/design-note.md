@@ -4,7 +4,8 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D6, D7 and D9–D13 are made. D5 and D8 come later. What is built, what comes next and
+Decisions D1–D4, D6, D7 and D9–D13 are made. D8 is half made (CI;
+Docker is pending) and D5 comes later. What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -396,7 +397,8 @@ PostgreSQL's `sum(value)` match to the cent. What changed or was settled while b
   offset shifts when rows are added or removed, which skips or repeats rows.
 - **Retries only for temporary failures** (429, 5xx, timeouts), waiting 2, 4, 8 and 16 seconds. Other
   errors stop at once. Pages are written to a temporary folder that replaces `data/raw/` only when the
-  download is complete, with a manifest (slice, time, row count) that the load checks.
+  download is complete, with a manifest (slice, time, row count) that the load checks. A download
+  that finds nothing (a misspelled department, for example) stops before replacing anything.
 - **Times are read as Colombian time.** SECOP timestamps carry no time zone. Colombia is UTC−5 all
   year, so a fixed offset is exact.
 - **"Newest version wins" handles missing dates.** A third of the rows have no last-updated date, and a
@@ -437,7 +439,9 @@ not include later additions), 170 are worth 0 without being *comodato* (free loa
 
 **Data checks:** `uv run python -m scripts.check_data` runs after a load. *Error* checks must find
 nothing (every contract inside the slice's dates in Colombian time, every entity in the slice's
-department, no entity without contracts); the slice comes from the latest import record. *Warning*
+department, no entity without contracts); the slice comes from the latest import record, which describes
+what the database holds even where the downloaded files don't exist, as in CI. With no import recorded
+the command fails, because on an empty database every check would find nothing wrong. *Warning*
 checks count the oddities above without blocking. The command exits with code 1 if any error check
 fails, so CI can use it as a gate. Constraints check each row as it is written; these checks cover
 what constraints can't: the whole dataset, in its context.
@@ -577,7 +581,7 @@ directly.
 (within an import) and in SQL (across imports). Both run the same six cases.
 
 **How we know the tests can fail.** For each group, the code was broken on purpose, one line at a
-time (33 ways in step 1 and 55 in step 2), and at least one test failed each time. Done by hand, not
+time (33 ways in step 1, 55 in step 2 and 33 in step 3), and at least one test failed each time. Done by hand, not
 kept as a tool.
 
 ### The endpoints (milestone 3, step 2, Dec 19, 2026)
@@ -606,8 +610,11 @@ starting a server.
 every line of the API (`app/`). It's a report, with no minimum to meet: it says a line *ran*, not that
 anything checked its result. Breaking the code on purpose is what checks that.
 
-**Not covered:** the download from datos.gov.co, the import's command line (including the rule that
-stops a load when more than 5% of the rows are rejected), `scripts/check_data.py` and
+**The import's safety rules (step 3).** A function answers in place of datos.gov.co, files go to a
+temporary folder, and the waits between attempts are written down, not waited. So the retries, the
+5% limit and the check against the manifest are tested without the network.
+
+**Not covered:** whether the real datos.gov.co still answers in the format we expect, and
 `scripts/explain_queries.py`. Also, Uvicorn writing a bug's stack trace in our log format: only
 checked by hand, since the test client doesn't run Uvicorn. The same goes for noticing a database
 whose machine has vanished (D9).
@@ -981,9 +988,45 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 
 ---
 
-## D8: pending
+## D8. CI pipeline (Docker pending)
 
-- **D8, Docker setup and CI pipeline:** milestones 3 and 4.
+The API's Docker image is milestone 3, step 5, and deploying it is milestone 4.
+
+### CI (milestone 3, step 3, Dec 19, 2026)
+
+**Choice: GitHub Actions, on every push, in two jobs that run at the same time**
+([.github/workflows/ci.yml](../.github/workflows/ci.yml)). The first run took 8 and 30 seconds.
+
+| Job | What it runs |
+|---|---|
+| Linter and formatting | `ruff check` and `ruff format --check` |
+| Tests and data checks | PostgreSQL 17 next to the job; all the tests, which build the database with every migration; then the README's own commands on a tiny sample: migrate, import, `check_data` |
+
+*Alternatives:* GitLab CI or CircleCI do the same, but the code is on GitHub, and its standard
+machines are free for public repositories. Checks that run before each commit on our own machine
+(pre-commit hooks) are faster to answer, but can be skipped and can't show that the project works on
+another machine.
+
+**What data the checks run on:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **A tiny made-up sample in the repository** ([tests/sample/](../tests/sample/README.md)) ✅ | Always the same, loads in seconds, includes the awkward cases on purpose | Shows that the commands work, not that the real data is good |
+| A fresh download | Checks the real data | CI would fail whenever datos.gov.co is down, with nothing wrong in our code |
+
+The real data is checked by the same command after each real import.
+
+- **Every problem in one push.** The jobs are separate, and the data checks run even if a test
+  failed.
+- **Actions are pinned to an exact commit,** since a version tag can be moved to other code.
+  *Trade-off:* they don't update themselves.
+- **The job can only read the code,** and needs no secrets: its database disappears with it.
+- **`uv.lock` has to match `pyproject.toml`,** or the run fails instead of installing other versions.
+- **It reports, it doesn't block.** A failing push to `main` gets a ✗ but still goes in. Enough for
+  one person; a team would require CI to pass before merging.
+- **We checked that it can fail.** One commit broke it on purpose (an unused import, and a contract
+  signed outside the sample's dates): the linter, the tests and the data checks each failed. The next
+  commit undoes it.
 
 ---
 

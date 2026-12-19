@@ -11,11 +11,11 @@ Last updated: Dec 19, 2026.
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
-| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 and 2 of 5 done |
+| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 to 3 of 5 done |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 3, step 3 (CI with GitHub Actions).
+**Next:** milestone 3, step 4 (API-key authentication).
 
 ## How the work is organized
 
@@ -180,8 +180,8 @@ stopped and restarted; no automated tests yet.
 |---|---|---|---|
 | 1 | Testing approach (D6) and the first tests: cleaning rules, the newest-version rule, cursors, Colombian days | 22, 24, 25, part of 32, 35 and 37 | ✅ Done (Dec 17, 2026) |
 | 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | ✅ Done (Dec 19, 2026) |
-| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 41 | 🚧 In progress |
-| 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | |
+| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 41 | ✅ Done (Dec 19, 2026) |
+| 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | Next |
 | 5 | The API's Docker image (D8), built by CI too | | |
 
 **Why this order.** Tests come first because everything after them changes code that only hand
@@ -189,9 +189,6 @@ checks protect. CI comes before authentication so the biggest change is checked 
 image comes last because it packages the finished API, which milestone 4 deploys.
 
 To settle at the start of each step:
-- **Step 3 (settled):** `check_data` runs in CI on a tiny made-up sample kept in the repository, not
-  on a fresh download, so CI doesn't fail when datos.gov.co is down. The real data is still checked
-  after each real import.
 - **Step 4:** whether each key has a usage limit. And check that a key sent in the URL by mistake
   doesn't end up in the logs, which include query strings (D9).
 
@@ -220,6 +217,20 @@ Raised and closed inside the step: the four import gaps (D3).
 
 Closed by the step: items 3, 32, 35, 36, 37 and 40, so almost everything milestone 2 checked by
 hand now has a test. What the tests still don't cover is listed in D6. One was deferred: item 41.
+
+### Step 3, as built
+
+| Batch | Content |
+|---|---|
+| 1 | Tests for the import's safety rules: too many rejected rows, files that don't match the manifest, retries |
+| 2 | A tiny made-up sample (`tests/sample/`) and the import's `--from-dir`; tests for every data check; a download that finds nothing keeps the previous one; `check_data` reads the slice from the database |
+| 3 | The workflow (`.github/workflows/ci.yml`): linter, formatting and tests on every push |
+| 4 | The data checks in the workflow, one failure on purpose, the README badge |
+| 5 | Design note (D8, D6, D3), this plan, README |
+
+Closed by the step: items 12 and 41. Item 28 (the pgvector image) moved to Project 4.
+Raised: item 42 (automatic updates). Since CI only
+runs on a push, batches 3 to 5 were built on a branch, `ci`, and merged at the end.
 
 ## Milestone 4: deployment
 
@@ -263,9 +274,9 @@ list and into the step that built it.
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
-| 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented | Not placed yet: only if the API ever loads another slice | M2 step 5 |
+| 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented. The tiny sample in `tests/sample/` is one more set of files that could be loaded by mistake | Not placed yet: only if the API ever loads another slice | M2 step 5 |
 | 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
-| 41 | Automated tests for the import's safety rules: nothing is loaded when more than 5% of the rows are rejected, the load stops when the files don't match the download's manifest, and the download retries temporary failures and gives up after five attempts | No test runs them (found with coverage). They only matter on the day the source changes or fails, which is when nobody is looking for a bug in them | M3, step 3 (first batch) | M3 step 2 |
+| 42 | Dependabot: grouped monthly pull requests that update the libraries and the pinned GitHub Actions, tested by CI | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own | M4, before the API goes public | M3 step 3 |
 
 ### Already promised in the design note
 
@@ -273,7 +284,6 @@ Commitments the design note makes about later work, collected here so they aren'
 
 | # | Item | Planned for | Design note |
 |---|---|---|---|
-| 12 | Use `scripts.check_data` as a gate in CI | M3 | D3, data checks |
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |
 | 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |
 | 15 | Architecture diagram | Not placed yet | D1, structure |
