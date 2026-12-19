@@ -88,7 +88,8 @@ jobs:
           docker compose stop api
           test "$(docker inspect --format '{{.State.ExitCode}}' secop-api)" = 0
       - name: It doesn't start without a database address
-        run: timeout 20 docker run --rm secop-api 2>&1 | grep "DATABASE_URL: is not set"
+        run: |
+          timeout 20 docker run --rm secop-api 2>&1 | grep "DATABASE_URL: is not set"
       - name: The API's log, if something failed
         if: failure()
         run: docker compose logs api
