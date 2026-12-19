@@ -4,8 +4,8 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D4, D6, D7 and D9–D13 are made. D8 is half made (CI;
-Docker is pending) and D5 comes later. What is built, what comes next and
+Decisions D1–D7 and D9–D13 are made. D8 is half made (CI; Docker is
+pending). What is built, what comes next and
 what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
 trade-offs.
 
@@ -104,7 +104,8 @@ secop-contracts-api/
 │   ├── db.py            # database engine and per-request session
 │   ├── models.py        # SQLAlchemy tables (the schema in Python)
 │   ├── schemas.py       # Pydantic models: what requests and responses look like
-│   ├── auth.py          # API-key check (D5)
+│   ├── auth.py          # API keys: making, hashing and checking them (D5)
+│   ├── limits.py        # requests per key and minute (D5)
 │   ├── pagination.py    # cursor encoding/decoding (D4)
 │   ├── days.py          # Colombian days as ranges of moments (D2)
 │   ├── errors.py        # one shape for every error (D9)
@@ -115,7 +116,8 @@ secop-contracts-api/
 │       ├── contracts.py # GET /contracts, GET /contracts/{id}
 │       └── summaries.py # GET /summaries/by-entity, /by-month, /by-type
 ├── scripts/
-│   └── import_secop.py  # download and load the sample (D3)
+│   ├── import_secop.py  # download and load the sample (D3)
+│   └── api_keys.py      # create, list and revoke API keys (D5)
 ├── migrations/          # Alembic migration files
 ├── tests/
 ├── docs/                # this note, the architecture diagram, the scale note
@@ -539,9 +541,61 @@ when a filter changes. Revisited if the API gains private data or logins (plan, 
 
 ## D5. API-key authentication
 
-*Sketch only. Decided in milestone 3.* The likely design: clients send `X-API-Key`. We store only a
-**hash** of each key, so a database leak doesn't leak usable keys. A small CLI script creates keys.
-The docs and health endpoints stay public.
+**Choice (Dec 19, 2026): every endpoint that returns data needs an API key in the `X-API-Key` header.
+Only a hash of each key is stored, a command creates and revokes them, and each key may make 60
+requests a minute. Health and the docs stay public.** Built in milestone 3, step 4 (`app/auth.py`,
+`app/limits.py`, `scripts/api_keys.py`).
+
+**How clients identify themselves:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **API keys** ✅ | One header, easy for a program. Says who calls, so a client can be limited or cut off | Whoever has the key can use it until it's revoked |
+| No authentication | The data is public anyway | No way to tell clients apart or stop one that floods the API |
+| Accounts with login (OAuth, JWT) | Right when people sign in and see different things | Nobody signs in here, and every client sees the same data |
+
+**How a key is stored:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **SHA-256 of the key** ✅ | A copy of the database gives nobody a working key. Found with one index lookup | A lost key can't be recovered, only replaced |
+| A slow hash with a salt (bcrypt, Argon2) | Right for passwords, which people choose and others can guess | A key is 256 random bits, so there is nothing to guess. It would slow every request, and couldn't be looked up directly |
+| The key itself | Could be shown again | A leaked database is a leaked set of keys |
+
+- **A key looks like `secop_` and 43 random characters.** The prefix tells people and leak scanners
+  what it is. It's shown once; afterwards only its first 12 characters identify it.
+- **The database refuses a key in place of its hash,** with a check on the column's shape.
+- **Created by a command, not an endpoint.** Whoever can create keys can let anyone in, so it takes
+  access to the database.
+- **Revoked, not deleted,** so there is a record of who had access and until when. It takes effect on
+  the next request. To replace a key without an interruption: create a second one, switch, revoke
+  the first.
+- **The check covers whole routers** (`app/main.py`), and a test reads the list of endpoints from the
+  API itself, so a new endpoint left open fails the tests.
+- **401 before anything else.** The parameters aren't looked at, and without a key the database isn't
+  asked. A wrong key and a revoked one get the same answer. If the database can't be reached to check
+  a key, the answer is 503, not the data.
+- **Keys stay out of our logs.** Headers aren't logged, and a key sent in the URL by mistake is
+  covered. Cloud Run's own logs are plan item 43. Each request line says which key was used, by
+  number.
+
+**The limit: 60 requests a minute per key, then 429 with `Retry-After`.**
+
+| Where to count | Pros | Cons |
+|---|---|---|
+| **In the server's memory** ✅ | No extra work for the database, no extra service | Starts again when the server restarts; each copy of the server counts on its own |
+| In PostgreSQL | Survives restarts, shared by all copies | A write on every request, in an API that only reads |
+| In Redis | The usual answer with several copies | One more service to run and pay for |
+
+- **The minute starts with the key's first request.** A key can use the end of one minute and the
+  start of the next together, so up to twice the limit in a short moment.
+- **Requests without a valid key aren't limited.** Guessing a key isn't realistic, but each wrong one
+  costs an index lookup.
+
+**The demo page (D10) gets a key of its own, treated as public.** Anything a browser page sends can be
+seen by whoever opens it. That key only reads public data, has the same limit, shared by all visitors,
+and can be revoked without touching anyone else's. *Alternative:* leaving the endpoints open to the
+page's own address, but that header is easy to fake.
 
 ---
 
@@ -581,7 +635,8 @@ directly.
 (within an import) and in SQL (across imports). Both run the same six cases.
 
 **How we know the tests can fail.** For each group, the code was broken on purpose, one line at a
-time (33 ways in step 1, 55 in step 2 and 33 in step 3), and at least one test failed each time. Done by hand, not
+time (33 ways in step 1, 55 in step 2, 33 in step 3 and 47 in
+step 4), and at least one test failed each time. Done by hand, not
 kept as a tool.
 
 ### The endpoints (milestone 3, step 2, Dec 19, 2026)
@@ -690,6 +745,8 @@ into a response, unknown URLs included, so the shape is written once. The genera
 |---|---|---|
 | A parameter is wrong, unknown, or can't be stored in its column | 422 | The request line |
 | The contract, entity or URL doesn't exist | 404 | The request line |
+| The API key is missing, wrong or revoked (D5) | 401 | The request line |
+| The key used up its requests for this minute (D5) | 429, with `Retry-After` | The request line |
 | The database can't be reached, cut the connection, or took too long | 503 | The driver's reason, on one line |
 | Anything else: a bug | 500 | The full stack trace |
 
@@ -707,13 +764,14 @@ into a response, unknown URLs included, so the shape is written once. The genera
 
 - **JSON on stdout.** Cloud Run collects stdout, and Cloud Logging reads `severity`, `message` and
   `time` from each line. Each request line also has `request_id`, `method`, `path`, `route` (the
-  URL's pattern, which groups requests), `query`, `status` and `duration_ms`. **These names are a
+  URL's pattern, which groups requests), `query`, `status`, `duration_ms` and `key_id` (the
+  number of the API key, never the key). **These names are a
   contract:** Project 4 will query them in BigQuery. *Trade-off:* harder to read in a local
   terminal than Uvicorn's own lines, which they replace.
 - **A request ID,** returned as `X-Request-ID` and present on every log line of that request, so a
   reported problem can be found. Always generated here: one sent by a client is ignored, so nobody
   can plant misleading IDs.
-- **Not logged:** IP addresses (personal data we don't need) and headers (API keys will travel in
+- **Not logged:** IP addresses (personal data we don't need) and headers (API keys travel in
   one, D5). Query strings are logged, cut at 500 characters, because they say what was asked.
 - **Set up when the server starts, not on import,** so scripts that import the app keep clean
   output. *Trade-off:* Uvicorn's first two lines are still plain text.
@@ -763,8 +821,8 @@ so it can't delay the API.
 
 **Trade-offs:**
 - It is time not spent on the backend, which is what the portfolio is for. Hence the limit.
-- A browser page can't keep a secret, and the endpoints will require an API key (D5). How the page
-  authenticates is open; it's in the plan (deferred work, item 17).
+- A browser page can't keep a secret, and the endpoints require an API key. So the page gets a key
+  of its own that is treated as public (D5).
 
 ---
 

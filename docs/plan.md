@@ -11,11 +11,11 @@ Last updated: Dec 19, 2026.
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
-| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 to 3 of 5 done |
+| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 to 4 of 5 done |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 3, step 4 (API-key authentication).
+**Next:** milestone 3, step 5 (the API's Docker image).
 
 ## How the work is organized
 
@@ -182,16 +182,12 @@ stopped and restarted; no automated tests yet.
 | 1 | Testing approach (D6) and the first tests: cleaning rules, the newest-version rule, cursors, Colombian days | 22, 24, 25, part of 32, 35 and 37 | ✅ Done (Dec 17, 2026) |
 | 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | ✅ Done (Dec 19, 2026) |
 | 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 41 | ✅ Done (Dec 19, 2026) |
-| 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | Next |
-| 5 | The API's Docker image (D8), built by CI too | | |
+| 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | ✅ Done (Dec 19, 2026) |
+| 5 | The API's Docker image (D8), built by CI too | | Next |
 
 **Why this order.** Tests come first because everything after them changes code that only hand
 checks protect. CI comes before authentication so the biggest change is checked on every push. The
 image comes last because it packages the finished API, which milestone 4 deploys.
-
-To settle at the start of each step:
-- **Step 4:** whether each key has a usage limit. And check that a key sent in the URL by mistake
-  doesn't end up in the logs, which include query strings (D9).
 
 ### Step 1, as built
 
@@ -233,6 +229,20 @@ Closed by the step: items 12 and 41. Item 28 (the pgvector image) moved to Proje
 Raised: item 42 (automatic updates). Since CI only
 runs on a push, batches 3 to 5 were built on a branch, `ci`, and merged at the end.
 
+### Step 4, as built
+
+| Batch | Content |
+|---|---|
+| 1 | The key and its hash (`app/auth.py`), and the `api_keys` table |
+| 2 | `scripts/api_keys.py`: create, list and revoke |
+| 3 | The check on every endpoint that returns data (401); `key_id` in the request log; keys in a URL covered in the logs |
+| 4 | 60 requests a minute per key (`app/limits.py`, 429) |
+| 5 | Design note (D5, D6, D9, D10), this plan, README |
+
+Closed by the step: item 17 (the demo page gets a key of its own, treated as public). Raised: item 43.
+Found while reviewing step 3: CI cancelled a commit's run when a newer commit followed, so now each
+one runs to the end.
+
 ## Milestone 4: deployment
 
 Not broken into steps yet. What it has to cover:
@@ -247,6 +257,7 @@ One static page that uses the API, so a visitor can see the project work without
 request (design note D10). It comes last, after the API is finished, tested and deployed.
 
 - Plain HTML and JavaScript: no framework and no build step.
+- It uses an API key of its own, which anyone can see (D5).
 - A search box with filters, a results list with a "Load more" button, and one chart of spending
   by month.
 - **Changing a filter resets the cursor.** A cursor is only a position: kept across a filter change,
@@ -269,7 +280,6 @@ list and into the step that built it.
 | # | Item | Why it matters | Planned for | Found |
 |---|---|---|---|---|
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
-| 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 | 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
 | 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | Project 4 needs it for embeddings. Moved from M3: nothing uses it yet, CI and local development already match on `postgres:17`, and changing the image may mean reloading the sample | Project 4 | Roadmap |
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |

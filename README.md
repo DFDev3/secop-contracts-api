@@ -14,8 +14,8 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. In milestone 3, the automated tests and CI are done; authentication and the
-Docker image follow.
+is logged as JSON. In milestone 3, the automated tests, CI and API keys are done; the Docker
+image follows.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -25,7 +25,8 @@ The [plan](docs/plan.md) has the details.
 - `GET /contracts/{id}`: one contract
 - `GET /summaries/by-entity`, `GET /summaries/by-month` and `GET /summaries/by-type`: count, total
   and median value, with a `scope` object saying exactly which slice of the data the numbers cover
-- API-key authentication, input validation, clear error responses, and generated API docs
+- API keys, each with a limit of 60 requests a minute
+- Input validation, clear error responses, and generated API docs
 
 ## Run it locally
 
@@ -50,6 +51,9 @@ curl -H "X-API-Key: <your key>" "http://127.0.0.1:8000/contracts?limit=5"
 ```
 
 (In PowerShell, write `curl.exe`.)
+
+`uv run python -m scripts.api_keys list` shows the keys that exist, and `revoke <number>` makes one
+stop working.
 
 To see how PostgreSQL runs each endpoint's query (which index, and how many rows it reads for
 each row it returns):
