@@ -7,11 +7,6 @@ on: push
 permissions:
   contents: read
 
-# A newer push to the same branch makes the older run pointless.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   UV_LOCKED: "1" # fail if uv.lock doesn't match pyproject.toml, instead of updating it
 
