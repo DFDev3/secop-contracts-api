@@ -59,3 +59,36 @@ jobs:
           uv run alembic upgrade head
           uv run python -m scripts.import_secop --from-dir tests/sample
           uv run python -m scripts.check_data
+
+  # The tests run our code. This runs what gets deployed: a library or a file missing from the
+  # image, or a wrong start command, shows up only here.
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Build it and start it, next to a database
+        run: docker compose up -d --build api
+      - name: Load the tiny sample
+        run: |
+          uv run alembic upgrade head
+          uv run python -m scripts.import_secop --from-dir tests/sample
+      - name: Send it real requests
+        run: |
+          API_KEY=$(uv run python -m scripts.api_keys create CI | grep '^secop_')
+          export API_KEY
+          uv run python -m scripts.check_api http://localhost:8080
+      # Told to stop, it must end by itself (exit code 0), not be ended by force (137).
+      - name: It stops cleanly
+        run: |
+          docker compose stop api
+          test "$(docker inspect --format '{{.State.ExitCode}}' secop-api)" = 0
+      - name: It doesn't start without a database address
+        run: timeout 20 docker run --rm secop-api 2>&1 | grep "DATABASE_URL: is not set"
+      - name: The API's log, if something failed
+        if: failure()
+        run: docker compose logs api
