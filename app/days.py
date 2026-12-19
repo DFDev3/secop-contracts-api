@@ -11,7 +11,6 @@ is "signed at or after Jan 1, 00:00 in Bogotá", and "on or before Jan 31" is "b
 once. Checked on every day of the sample: identical counts on all 731, identical contracts.
 """
 
-import os
 from datetime import date, timedelta
 
 from sqlalchemy import ColumnElement, DateTime, cast, func, literal, true
