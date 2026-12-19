@@ -21,9 +21,9 @@ Last updated: Dec 19, 2026.
 
 A milestone is broken into steps, and a step into batches. A batch is one small, coherent piece
 (usually one file or one idea) that is built, checked and explained before the next one starts.
-Each batch is its own commit, made once it has been explained and accepted. The last batch of a step
-is its documentation. The step is then pushed and reviewed as a whole, and only then does the next
-one begin. (Until milestone 2, each step was one commit.)
+Each batch is its own commit, made once it has been explained and accepted, and pushed right away. The
+last batch of a step is its documentation. The step is then reviewed as a whole, and only then does
+the next one begin. (Until milestone 2, each step was one commit.)
 
 Anything noticed along the way that belongs to a later step goes into "Deferred work" below, so it
 is planned and not just remembered.
