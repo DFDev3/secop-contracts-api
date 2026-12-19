@@ -2,6 +2,7 @@
 # A list of what's allowed can't forget a secret (.env) or the downloaded data.
 *
 !app
+!start.sh
 !pyproject.toml
 !uv.lock
 **/__pycache__

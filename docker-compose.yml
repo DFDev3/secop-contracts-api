@@ -1,4 +1,5 @@
 # Local development database. Start it with:  docker compose up -d
+# And the API as its Docker image, only when asked for:  docker compose up -d --build api
 # It runs the same PostgreSQL major version we plan to use on Neon (D7).
 services:
   db:
@@ -17,6 +18,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build: .
+    image: secop-api
+    container_name: secop-api
+    profiles: [api]              # so a plain `docker compose up` still starts only the database
+    environment:
+      # "db" is the service above. Inside a container, localhost is the container itself.
+      DATABASE_URL: postgresql+psycopg://secop:secop@db:5432/secop
+    ports:
+      - "8080:8080"              # 8000 stays free for the development server
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:

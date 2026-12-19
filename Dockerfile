@@ -1,7 +1,7 @@
 # The API as a Docker image (design note D8). Only the API: migrations, the import and the key
 # command run from our machine, against whichever database DATABASE_URL points to.
 #
-#   docker build -t secop-api .
+#   docker compose up -d --build api      build it and run it next to the local database
 
 # Stage 1: install the libraries. Nothing from this stage reaches the image unless it's copied.
 FROM python:3.13-slim-trixie AS build
@@ -20,10 +20,10 @@ WORKDIR /srv
 # A user without administrator rights, so a break-in can't change the code or the system.
 RUN useradd --system --no-create-home api
 COPY --from=build /srv/.venv .venv
+COPY start.sh .
 COPY app app
 # PYTHONUNBUFFERED: each log line leaves at once, so none is lost if the process dies.
 ENV PATH="/srv/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER api
 EXPOSE 8080
-# 0.0.0.0: accept requests from outside the container, not only from inside it.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["sh", "start.sh"]
