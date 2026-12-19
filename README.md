@@ -38,10 +38,18 @@ docker compose up -d                     # start PostgreSQL
 uv run alembic upgrade head              # create the tables
 uv run python -m scripts.import_secop    # download and load the sample (about a minute)
 uv run python -m scripts.check_data      # check the loaded data
+uv run python -m scripts.api_keys create "Me"   # make an API key; it's shown only once
 uv run uvicorn app.main:app --reload     # start the API
 ```
 
-Then open <http://127.0.0.1:8000/docs> for the interactive documentation.
+Then open <http://127.0.0.1:8000/docs> for the interactive documentation, and give it your key with
+the *Authorize* button. Outside the docs, the key goes in the `X-API-Key` header:
+
+```
+curl -H "X-API-Key: <your key>" "http://127.0.0.1:8000/contracts?limit=5"
+```
+
+(In PowerShell, write `curl.exe`.)
 
 To see how PostgreSQL runs each endpoint's query (which index, and how many rows it reads for
 each row it returns):

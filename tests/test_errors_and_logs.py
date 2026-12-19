@@ -84,10 +84,10 @@ def logs(monkeypatch) -> Logs:
 
 
 @pytest.fixture
-def api(db, logs, broken_endpoints) -> TestClient:
+def api(key, logs, broken_endpoints) -> TestClient:
     """The app as a server runs it: started, so its logging is set up, and answering 500 for a
     bug, where the plain `client` would raise it in the test."""
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, headers={"X-API-Key": key}, raise_server_exceptions=False) as client:
         logs.text()  # forget whatever starting wrote
         yield client
 
@@ -263,17 +263,44 @@ def test_a_request_writes_one_line(api, logs):
         "route": "/contracts/{contract_id}",
         "query": "x=1",
         "status": 404,
+        "key_id": 1,
     }
 
 
 def test_headers_and_addresses_are_not_logged(api, logs):
-    """API keys will travel in a header (D5), and an IP address is personal data."""
+    """API keys travel in a header (D5), and an IP address is personal data."""
     api.get("/health", headers={"X-API-Key": SECRET, "X-Forwarded-For": "203.0.113.7"})
     out = logs.text()
     assert '"path": "/health"' in out
     assert SECRET not in out
     assert "203.0.113.7" not in out
     assert "testclient" not in out  # the address the test client says it calls from
+
+
+def test_the_log_says_whose_request_it_was(api, logs):
+    api.get("/contracts")
+    api.get("/contracts", headers={"X-API-Key": "secop_wrong"})
+    api.get("/health")
+    assert [(line["status"], line["key_id"]) for line in logs.read()] == [
+        (200, 1),
+        (401, None),
+        (200, None),
+    ]
+
+
+def test_a_key_in_the_url_never_reaches_the_log(api, logs, key):
+    """Sent in the wrong place by mistake, it still works: anyone reading the logs could use it."""
+    api.get("/contracts", params={"api_key": key})
+    api.get(f"/contracts/{key}")
+    api.get("/contracts?cursor=" + "x" * 460 + key)  # cut in the middle of the key
+    api.get(f"/test/bug?key={key}")
+
+    written = logs.text()
+
+    assert len(written.splitlines()) >= 4
+    assert key[:13] not in written  # one character more than the list of keys shows
+    assert '"query": "api_key=secop_[hidden]"' in written
+    assert '"path": "/contracts/secop_[hidden]"' in written
 
 
 def test_a_client_cannot_choose_its_request_id(api, logs):

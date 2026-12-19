@@ -1,17 +1,37 @@
-"""API keys (design note D5): how one is made, and what is stored of it.
+"""API keys (design note D5): how one is made, what is stored of it, and how a request is checked.
 
 A key is shown once, when it's created. The database keeps only its hash, so whoever reads the
 database, or a copy of it, can't call the API with what they find there.
 """
 
 import hashlib
+import re
 import secrets
+from typing import Annotated
+
+from fastapi import HTTPException, Request, Security, status
+from fastapi.security import APIKeyHeader
+from sqlalchemy import select
+
+from app.db import SessionDep
+from app.models import ApiKey
 
 # Says what the text is, to a person and to the tools that search code for leaked keys.
 KEY_PREFIX = "secop_"
 # How much of a key may be shown afterwards, to tell one from another: the prefix and 6 characters
 # of the 43 random ones. Far too few to guess the rest.
 VISIBLE_CHARACTERS = len(KEY_PREFIX) + 6
+# A key, or a piece of one longer than its visible part, inside any text.
+KEY_IN_TEXT = re.compile(KEY_PREFIX + "[A-Za-z0-9_-]{7,}")
+
+# Reads the header, and adds the "Authorize" button to the docs. auto_error=False: we answer a
+# missing key ourselves, to say where it goes.
+key_header = APIKeyHeader(
+    name="X-API-Key",
+    scheme_name="API key",
+    description="Every endpoint that returns data needs one.",
+    auto_error=False,
+)
 
 
 def new_key() -> str:
@@ -27,3 +47,31 @@ def hash_key(key: str) -> str:
     passwords that can be guessed. A key is 256 random bits: there is nothing to guess, and a slow
     hash would only make every request slower."""
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def hide_keys(text: str) -> str:
+    """The text with every key in it covered, for the logs."""
+    return KEY_IN_TEXT.sub(KEY_PREFIX + "[hidden]", text)
+
+
+def require_key(
+    request: Request, session: SessionDep, key: Annotated[str | None, Security(key_header)]
+) -> None:
+    """Let the request through only with a key that exists and wasn't revoked. Added to whole
+    routers in app/main.py, so it runs before the endpoint and before its parameters are checked."""
+    if not key:
+        raise refused("This endpoint needs an API key, in the X-API-Key header.")
+    key_id = session.scalar(
+        select(ApiKey.id).where(ApiKey.key_hash == hash_key(key), ApiKey.revoked_at.is_(None))
+    )
+    if key_id is None:
+        # The same answer for a wrong key and a revoked one: which of the two is in our records.
+        raise refused("This API key isn't valid.")
+    request.state.key_id = key_id  # for the request's log line (app/logs.py)
+
+
+def refused(detail: str) -> HTTPException:
+    # HTTP requires a 401 to name the way to authenticate. API keys have no standard name.
+    return HTTPException(
+        status.HTTP_401_UNAUTHORIZED, detail, headers={"WWW-Authenticate": "APIKey"}
+    )

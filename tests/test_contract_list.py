@@ -92,7 +92,7 @@ def test_a_list_takes_one_query(client, five_contracts):
         event.remove(engine, "before_cursor_execute", record)
 
     assert [c["entity"]["name"] for c in items] == ["Cúcuta", "Ocaña", "Ocaña", "Cúcuta", "Cúcuta"]
-    assert len(queries) == 1
+    assert len(queries) == 2  # the API key, and the list
 
 
 def test_an_index_can_find_a_type(db, five_contracts):

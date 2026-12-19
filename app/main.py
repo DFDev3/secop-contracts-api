@@ -7,9 +7,10 @@ Run it locally from the project root:
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
-from app.errors import INVALID_PARAMETERS, UNAVAILABLE, use_problem_details
+from app.auth import require_key
+from app.errors import INVALID_PARAMETERS, NO_VALID_KEY, UNAVAILABLE, use_problem_details
 from app.logs import RequestLog, set_up_logging
 from app.routers import contracts, health, summaries
 
@@ -19,6 +20,9 @@ Search, filter and summarize Colombian public contracts from SECOP II open data.
 **Data scope.** This API serves a sample, not national data: every SECOP II contract signed in
 2024–2025 by public entities located in Norte de Santander (about 50,000 contracts). Totals and
 summaries are true for that slice only.
+
+**Access.** Every endpoint that returns data needs an API key, in the `X-API-Key` header. Here, use
+the *Authorize* button.
 
 Source: *SECOP II – Contratos Electrónicos* (datos.gov.co, dataset `jbjy-vk9h`), published by
 Colombia Compra Eficiente under CC BY-SA 4.0.
@@ -41,5 +45,10 @@ app.add_middleware(RequestLog)
 use_problem_details(app)
 
 app.include_router(health.router)
-app.include_router(contracts.router, responses=INVALID_PARAMETERS | UNAVAILABLE)
-app.include_router(summaries.router, responses=INVALID_PARAMETERS | UNAVAILABLE)
+# Everything that returns data asks for a key. Health stays open, for whatever monitors the API.
+for router in (contracts.router, summaries.router):
+    app.include_router(
+        router,
+        dependencies=[Depends(require_key)],
+        responses=NO_VALID_KEY | INVALID_PARAMETERS | UNAVAILABLE,
+    )

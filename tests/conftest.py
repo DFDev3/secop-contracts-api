@@ -31,9 +31,10 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 
+from app.auth import hash_key, new_key  # noqa: E402
 from app.db import engine, get_session  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base  # noqa: E402
+from app.models import ApiKey, Base  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -80,10 +81,19 @@ def db(database) -> Session:
 
 
 @pytest.fixture
-def client(db) -> TestClient:
-    """Calls the API the way a client would, without starting a server. Its requests use the test
-    database, emptied for each test like `db`."""
-    return TestClient(app)
+def key(db) -> str:
+    """A valid API key."""
+    key = new_key()
+    db.add(ApiKey(name="Tests", key_start=key[:12], key_hash=hash_key(key)))
+    db.commit()
+    return key
+
+
+@pytest.fixture
+def client(key) -> TestClient:
+    """Calls the API the way a client would, with its key and without starting a server. Its
+    requests use the test database, emptied for each test like `db`."""
+    return TestClient(app, headers={"X-API-Key": key})
 
 
 @pytest.fixture

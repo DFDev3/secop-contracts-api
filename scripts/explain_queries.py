@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 
+from app.auth import require_key
 from app.db import engine
 from app.main import app
 from app.pagination import encode_cursor
@@ -142,6 +143,8 @@ def main() -> None:
         if not statement.startswith("EXPLAIN"):
             sent.append((statement, parameters))
 
+    # No key: these requests never leave this process, and the lookup isn't what is measured.
+    app.dependency_overrides[require_key] = lambda: None
     client = TestClient(app)
     rows = []
     for label, path, params in cases(sample_values()):

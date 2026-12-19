@@ -5,7 +5,7 @@ reads `severity`, `message` and `time` from it and keeps the other fields search
 names are a contract: Project 4 will query them in BigQuery, so add fields, don't rename them.
 
 Not logged on purpose: the client's IP address (personal data nothing here needs) and headers
-(API keys will travel in one, D5).
+(API keys travel in one, D5). A key sent in the URL by mistake is covered before writing.
 """
 
 import json
@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.auth import hide_keys
 
 logger = logging.getLogger("app.requests")
 
@@ -45,7 +47,8 @@ class JsonFormatter(logging.Formatter):
         }
         if record.exc_info:
             line["stack_trace"] = self.formatException(record.exc_info)
-        return json.dumps(line, ensure_ascii=False, default=str)
+        # Over the finished line, so no field is forgotten: the URL, a message, a stack trace.
+        return hide_keys(json.dumps(line, ensure_ascii=False, default=str))
 
 
 def set_up_logging() -> None:
@@ -128,6 +131,8 @@ class RequestLog:
                     "query": scope["query_string"].decode("latin-1")[:MAX_TEXT],
                     "status": status,
                     "duration_ms": duration_ms,
+                    # Whose request it was: the key's number. None without a valid key.
+                    "key_id": scope.get("state", {}).get("key_id"),
                 }
             },
         )

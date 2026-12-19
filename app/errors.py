@@ -61,6 +61,7 @@ class Problem(BaseModel):
 
 # For `responses=` on routes and routers, so the docs show the shape.
 INVALID_PARAMETERS = {422: {"model": Problem, "description": "A parameter is wrong or unknown."}}
+NO_VALID_KEY = {401: {"model": Problem, "description": "The API key is missing or isn't valid."}}
 UNAVAILABLE = {
     503: {"model": Problem, "description": "The database can't be reached, or took too long."}
 }
