@@ -12,7 +12,7 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. Milestone 3 has started with automated tests; CI, authentication and the Docker
+is logged as JSON. In milestone 3, the automated tests are done; CI, authentication and the Docker
 image follow.
 The [plan](docs/plan.md) has the details.
 
@@ -56,7 +56,11 @@ uv run pytest
 
 The tests use their own database, `secop_test`, in the same PostgreSQL container, created again on
 every run. They never touch the loaded sample. Without Docker, only the tests that need no database
-pass.
+pass. To see which lines no test runs:
+
+```
+uv run pytest --cov
+```
 
 ## Stack
 

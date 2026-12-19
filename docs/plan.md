@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 17, 2026.
+Last updated: Dec 19, 2026.
 
 ## Where things stand
 
@@ -11,11 +11,11 @@ Last updated: Dec 17, 2026.
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
-| 3 | Tests, CI, authentication and Docker | 🚧 In progress: step 1 of 5 done |
+| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 and 2 of 5 done |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 3, step 2 (the endpoint tests).
+**Next:** milestone 3, step 3 (CI with GitHub Actions).
 
 ## How the work is organized
 
@@ -179,8 +179,8 @@ stopped and restarted; no automated tests yet.
 | Step | Content | Deferred items | State |
 |---|---|---|---|
 | 1 | Testing approach (D6) and the first tests: cleaning rules, the newest-version rule, cursors, Colombian days | 22, 24, 25, part of 32, 35 and 37 | ✅ Done (Dec 17, 2026) |
-| 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | Next |
-| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 28 | |
+| 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | ✅ Done (Dec 19, 2026) |
+| 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 28, 41 | Next |
 | 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | |
 | 5 | The API's Docker image (D8), built by CI too | | |
 
@@ -205,6 +205,19 @@ To settle at the start of each step:
 
 Closed by the step: items 22, 24 and 25. Partly done: 32, 35 and 37, reworded to what is left.
 Raised and closed inside the step: the four import gaps (D3).
+
+### Step 2, as built
+
+| Batch | Content |
+|---|---|
+| 1 | A test client and a database that can't be reached (`tests/conftest.py`); the health endpoints, one contract, the 503, connections given back |
+| 2 | `GET /contracts`: filters, refusals, pages |
+| 3 | The three summaries and their `scope` |
+| 4 | The error shape, what it hides from the client, the log's fields, the request ID, the query time limit |
+| 5 | Coverage (`pytest-cov`); design note (D6), this plan, README |
+
+Closed by the step: items 3, 32, 35, 36, 37 and 40, so almost everything milestone 2 checked by
+hand now has a test. What the tests still don't cover is listed in D6. One was deferred: item 41.
 
 ## Milestone 4: deployment
 
@@ -241,7 +254,6 @@ list and into the step that built it.
 
 | # | Item | Why it matters | Planned for | Found |
 |---|---|---|---|---|
-| 3 | Automated tests for steps 1 to 3: both health endpoints, the 503, that a session is closed after a failed request, `GET /contracts/{id}` (found, not found), that moments come out in UTC whatever the connection's time zone, and `GET /contracts`: each filter, filters combined, the Colombian-day edge (signed late on a month's last day), and every refusal (unknown parameter, bad value, range the wrong way round) | Everything so far was checked by hand and could break without anyone noticing | M3, step 2 | M2 steps 1–3 |
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 17 | Decide how the public demo page authenticates | The endpoints will require an API key, and anything a browser page sends is visible to whoever opens it, so the page can't hold a secret key. One option: a public demo key with tight limits | M3, with the API-key decision (D5) | Planning M5 |
 | 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
@@ -249,13 +261,9 @@ list and into the step that built it.
 | 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
-| 32 | Automated tests for step 4, the part that needs the API: walking every page of a filtered search against SQL (nothing repeated or missing), `next_cursor` `null` on the last page (including when the count equals `limit`), contracts sharing a signing moment, and a bad cursor answering 422 | The cursor itself is tested (M3 step 1). The page walk is what a later change could break silently | M3, step 2 | M2 step 4 |
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented | Not placed yet: only if the API ever loads another slice | M2 step 5 |
-| 35 | Automated tests for step 5: `scope` from the latest import and the 503 with none, the summary against SQL (count, total, median, order), each filter, `scope` narrowed to the filters, the 422 for dates outside the data, and that `/contracts` keeps its refusals after sharing the filters model | Checked by hand so far. The median and the narrowed `scope` are easy to break without noticing | M3, step 2 | M2 step 5 |
-| 36 | Automated tests for step 6: monthly figures against SQL, a contract signed in the evening of a month's last day counted in that month, empty months filled from `scope`'s dates (at the edges too), the 404 for an unknown entity, the summary by type against SQL, and that every listed type works as a `contract_type` filter | Checked by hand so far. The month boundary and the filled months are the parts a later change could break silently | M3, step 2 | M2 step 6 |
-| 37 | Automated tests for step 7, the part that needs the API: the date filters on the list and on each summary, `signed_to=9999-12-31`, and that an index can serve the type filter | The day itself is tested (M3 step 1): its edges, three time zones, and an index serving it | M3, step 2 | M2 step 7 |
 | 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
-| 40 | Automated tests for step 8: the error shape for each kind of error (unknown URL, 404, 422 with and without `errors`, 503, 500), that the cause never reaches the client, the bad values that used to answer 500, the fields of a request's log line, the request ID matching between response and log, and a slow query cancelled | Checked by hand so far. The log's field names and the error shape are promises to others | M3, step 2 | M2 step 8 |
+| 41 | Automated tests for the import's safety rules: nothing is loaded when more than 5% of the rows are rejected, the load stops when the files don't match the download's manifest, and the download retries temporary failures and gives up after five attempts | No test runs them (found with coverage). They only matter on the day the source changes or fails, which is when nobody is looking for a bug in them | M3, step 3 (first batch) | M3 step 2 |
 
 ### Already promised in the design note
 

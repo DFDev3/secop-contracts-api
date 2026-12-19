@@ -17,6 +17,7 @@ dependencies = [
 dev = [
     "httpx2>=2.18.1",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
 ]
 
@@ -32,3 +33,12 @@ select = ["E", "F", "I", "B", "UP"]
 testpaths = ["tests"]
 pythonpath = ["."]          # so tests can import app and scripts
 filterwarnings = ["error"]  # a warning fails the run, so it gets fixed and not ignored
+
+# uv run pytest --cov
+[tool.coverage.run]
+source = ["app", "scripts"]
+branch = true               # an `if` counts as covered only when both its outcomes were run
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true         # list only the files with something missing

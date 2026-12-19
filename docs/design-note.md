@@ -493,8 +493,8 @@ the reason above replaces it. The choice itself didn't change.
 - The cursor is base64 of `signed_at|id`. Base64 hides nothing; the token is opaque by convention:
   the API documents it as something to send back, not to read or build, so its contents can change.
 - Paging is a single comparison: `WHERE (signed_at, id) < (:cursor_signed_at, :cursor_id)`.
-- All of it lives in one small module, `app/pagination.py`, of about 40 lines. Its tests come in
-  milestone 3 (plan, item 32).
+- All of it lives in one small module, `app/pagination.py`, of about 40 lines, tested since
+  milestone 3 (D6).
 
 **Built in milestone 2, step 4 (Dec 12, 2026).** `app/pagination.py` turns a position into a token
 and back, and refuses a token it can't read (`InvalidCursor`, answered as a 422). `GET /contracts`
@@ -545,7 +545,7 @@ The docs and health endpoints stay public.
 
 **Choice (Dec 17, 2026): pytest, with two kinds of test. Rules that need no database are tested
 alone. Everything that touches data is tested against a real PostgreSQL with made-up contracts, in a
-database of its own.** Built in milestone 3, step 1 (`tests/`). The endpoints' own tests are step 2.
+database of its own.** Built in milestone 3, steps 1 and 2 (`tests/`).
 
 **Which database the tests use:**
 
@@ -577,10 +577,40 @@ directly.
 (within an import) and in SQL (across imports). Both run the same six cases.
 
 **How we know the tests can fail.** For each group, the code was broken on purpose, one line at a
-time (33 ways in this step), and at least one test failed each time. Done by hand, not kept as a
-tool.
+time (33 ways in step 1 and 55 in step 2), and at least one test failed each time. Done by hand, not
+kept as a tool.
 
-**Not covered:** the download from datos.gov.co, and `scripts/check_data.py` itself.
+### The endpoints (milestone 3, step 2, Dec 19, 2026)
+
+Every endpoint is called through FastAPI's test client, the way a client would call it, without
+starting a server.
+
+**Where the expected answers come from:**
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Worked out by hand, written in the test** ✅ | A reader sees the answer and why it's right | The data has to be small: five contracts for the filters, six for the summaries |
+| A second SQL query, compared with the endpoint | Works with any amount of data | Repeats the code's logic, so one mistake can hide in both |
+
+- **The data is chosen to cause trouble:** contracts signed late on a month's last day, which are the
+  next month in UTC; 23 contracts sharing 6 signing moments, so pages cut through ties; a month with
+  no contracts; a contract with no type.
+- **A database that's down is an address where nothing listens.** It fails as a stopped one does,
+  without stopping the real one. *Trade-off:* about two seconds per case on Windows, which retries a
+  refused connection.
+- **A bug and a slow query are endpoints that exist only while a test runs.** The API has no test
+  code in it.
+- **The log's fields are checked by name and value,** because Project 4 will query them (D9).
+
+**Coverage** (`uv run pytest --cov`) reports which lines no test runs. On Dec 19, 2026 the tests ran
+every line of the API (`app/`). It's a report, with no minimum to meet: it says a line *ran*, not that
+anything checked its result. Breaking the code on purpose is what checks that.
+
+**Not covered:** the download from datos.gov.co, the import's command line (including the rule that
+stops a load when more than 5% of the rows are rejected), `scripts/check_data.py` and
+`scripts/explain_queries.py`. Also, Uvicorn writing a bug's stack trace in our log format: only
+checked by hand, since the test client doesn't run Uvicorn. The same goes for noticing a database
+whose machine has vanished (D9).
 
 ---
 
