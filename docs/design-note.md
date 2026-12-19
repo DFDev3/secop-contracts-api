@@ -591,6 +591,8 @@ requests a minute. Health and the docs stay public.** Built in milestone 3, step
   start of the next together, so up to twice the limit in a short moment.
 - **Requests without a valid key aren't limited.** Guessing a key isn't realistic, but each wrong one
   costs an index lookup.
+- **The count is only right with one copy of the server**, so the deployment will allow only one (plan
+  item 44).
 
 **The demo page (D10) gets a key of its own, treated as public.** Anything a browser page sends can be
 seen by whoever opens it. That key only reads public data, has the same limit, shared by all visitors,

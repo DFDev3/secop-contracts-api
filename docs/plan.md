@@ -239,7 +239,8 @@ runs on a push, batches 3 to 5 were built on a branch, `ci`, and merged at the e
 | 4 | 60 requests a minute per key (`app/limits.py`, 429) |
 | 5 | Design note (D5, D6, D9, D10), this plan, README |
 
-Closed by the step: item 17 (the demo page gets a key of its own, treated as public). Raised: item 43.
+Closed by the step: item 17 (the demo page gets a key of its own, treated as public).
+Raised: items 43 and 44.
 Found while reviewing step 3: CI cancelled a commit's run when a newer commit followed, so now each
 one runs to the end.
 
@@ -289,6 +290,7 @@ list and into the step that built it.
 | 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
 | 42 | Dependabot: grouped monthly pull requests that update the libraries and the pinned GitHub Actions, tested by CI | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own | M4, before the API goes public | M3 step 3 |
 | 43 | Keep API keys out of Cloud Run's own request logs (exclude those logs, or clean them) | Cloud Run records every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; Cloud Run's doesn't | M4 | M3 step 4 |
+| 44 | Set Cloud Run's maximum to one copy of the API | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. It also caps the cost of a flood of requests, including those with invalid keys, which aren't limited. The price: one copy can only take so much traffic. During a deployment two copies may still run for a moment | M4 | M3 step 4 |
 
 ### Already promised in the design note
 
