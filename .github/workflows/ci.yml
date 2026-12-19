@@ -31,7 +31,7 @@ jobs:
       - run: uv run ruff format --check .
 
   tests:
-    name: Tests
+    name: Tests and data checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -56,3 +56,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # Builds the test database with every migration, so it checks those too (D6).
       - run: uv run pytest --cov --durations=5
+      # The commands of the README, on the tiny made-up sample. check_data fails the job if the
+      # loaded data breaks a rule. They run even if a test failed, so one push shows everything.
+      - name: Load the tiny sample and check it
+        if: ${{ !cancelled() }}
+        run: |
+          uv run alembic upgrade head
+          uv run python -m scripts.import_secop --from-dir tests/sample
+          uv run python -m scripts.check_data

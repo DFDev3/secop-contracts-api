@@ -1,5 +1,7 @@
 # SECOP Contracts API
 
+[![CI](https://github.com/DFDev3/secop-contracts-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DFDev3/secop-contracts-api/actions/workflows/ci.yml?query=branch%3Amain)
+
 A public REST API to search, filter and summarize Colombian public contracts, built on open data
 from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 
