@@ -114,6 +114,23 @@ class Import(Base):
     contracts_loaded: Mapped[int]
 
 
+class ApiKey(Base):
+    """A client allowed to call the API (D5). The key itself is never stored: see app/auth.py."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        # A SHA-256 and nothing else. A key stored by mistake instead of its hash is refused.
+        CheckConstraint("key_hash ~ '^[0-9a-f]{64}$'", name="key_hash_is_a_hash"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]  # who or what uses it, e.g. "demo page"
+    key_start: Mapped[str]  # its first characters, to recognise it in a list
+    key_hash: Mapped[str] = mapped_column(unique=True)  # unique also gives the index to find it by
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    revoked_at: Mapped[datetime | None]  # when it stopped working; kept, not deleted
+
+
 # Each index serves a specific query (D2). `id` comes last so every row has a unique position (D4).
 Index(
     "ix_contracts_entity_signed",
