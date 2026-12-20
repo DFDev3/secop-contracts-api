@@ -689,7 +689,7 @@ signup, because free plans change.
 
 | Host | Free storage | Idle behavior | Other limits |
 |---|---|---|---|
-| **Neon** ✅ | **1 GB per project**, 20 GB per account | Compute scales to zero after 5 min idle (this can't be turned off on Free) and **starts again on the next query** | 100 compute-hours/month per project, 5 GB transfer/month. No credit card |
+| **Neon** ✅ | **1 GB per project**, 20 GB per account | Compute scales to zero after 5 min idle (this can't be turned off on Free) and **starts again on the next query** | 100 CU-hours and 5 GB sent out per project and month; past either, suspended until the next month. No credit card |
 | Supabase | 500 MB | A project with too little database activity over a week is **paused**, and you restore it manually | 2 free projects. Also bundles auth and storage, which we don't need |
 | Aiven | 1 GB | Aiven *"reserves the right to"* **power off** free services with "no continuative activity", after a notification. No time is given | 20 connections, no connection pooling |
 
@@ -710,7 +710,7 @@ says resuming takes
 [a few hundred milliseconds](https://neon.com/faqs/best-free-low-cost-managed-postgres-services).
 On top of that, Cloud Run may start a new container (its own *cold start*). So the first request
 after a quiet period can take noticeably longer than the rest. For a demo API that's acceptable, and
-the README will mention it. We'll measure it in milestone 4. 100 compute-hours/month is far more than
+the README will mention it. We'll measure it in milestone 4. 100 CU-hours a month is far more than
 a demo needs.
 
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
@@ -1157,22 +1157,46 @@ away: publishing it belongs to milestone 4.
 
 ---
 
-## Free-tier facts (checked Nov 11, 2026)
+## Free-tier facts (checked Dec 20, 2026)
 
-Re-check before creating anything. Free plans change.
+Checked again on the official pages before creating any account (plan item 14). Free plans change:
+check again before relying on a number. None of the Google pages shows a date; Neon's do.
 
-- **Cloud Run** (request-based billing, the default): 2 million requests, 180,000 vCPU-seconds and
-  360,000 GiB-seconds free per month, shared across a billing account. Source:
-  [Cloud Run pricing](https://cloud.google.com/run/pricing).
-- **Neon free:** 1 GB storage per project (20 GB per account), 100 compute-hours per month, scale to
-  zero after 5 minutes, no credit card. Sources: [Neon plans](https://neon.com/docs/introduction/plans),
-  [Neon pricing](https://neon.com/pricing), both updated Nov 4, 2026.
-- **Supabase free:** 500 MB per project. Paused after a week of too little database activity,
-  restored manually. Sources: [Supabase pricing](https://supabase.com/pricing),
-  [Supabase free-plan pausing](https://supabase.com/docs/guides/platform/free-plan-pausing).
-- **Aiven free:** 1 GB, 20 connections, no pooling. May power off services with no continuing
-  activity after a notification. No time is given. Source:
-  [Aiven free tier](https://aiven.io/docs/products/postgresql/concepts/pg-free-tier), updated
-  Sep 8, 2026.
-- **Google Cloud signup:** new accounts may be asked for a prepayment or card verification before
-  the free tier applies. Check this before deploying.
+**Google Cloud.** Every free amount below is per month. Cloud Run's and the registry's are shared by
+every project on one billing account; Logging's is per project.
+
+| Service | What we use it for | Free each month | Beyond that |
+|---|---|---|---|
+| Cloud Run, request-based billing | Running the API | 2 million requests, 180,000 vCPU-seconds, 360,000 GiB-seconds, in every region we'd consider. 1 GiB of data sent out within North America | Charged per use. A copy kept always running (minimum instances) is charged for its idle time: we keep none |
+| Artifact Registry | Storing the image | 0.5 GiB of storage. Moving the image to Cloud Run in the same region is free | About $0.10 per GiB-month. Each deployment adds an image, so old ones must be deleted |
+| Secret Manager | The database's address | 6 active secret versions, 10,000 reads | $0.06 per extra version a month; $0.03 per 10,000 reads |
+| Cloud Logging | The API's logs | 50 GiB per project, kept 30 days | $0.50 per GiB |
+
+Sources: [Cloud Run pricing](https://cloud.google.com/run/pricing),
+[Cloud Run locations](https://cloud.google.com/run/docs/locations),
+[Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing),
+[Secret Manager pricing](https://cloud.google.com/secret-manager/pricing),
+[Cloud Logging pricing](https://cloud.google.com/stackdriver/pricing).
+
+**Neon, Free plan** (pages updated Dec 14–19, 2026): no credit card, and not a trial.
+
+| Limit | Free | When it's reached |
+|---|---|---|
+| Storage | 1 GB per project, 20 GB per account (ours: 88 MB) | Writes fail; reads still work |
+| Compute | 100 CU-hours per project. A CU-hour is one hour of a 1-CU compute; a smaller one uses less | The database is **suspended until the next month** |
+| Data sent out | 5 GB per project. Everything the API reads from Neon counts, since it crosses the internet | Suspended until the next month |
+| Scale to zero | After 5 minutes idle; can't be turned off | |
+| PostgreSQL | 14 to 19; new projects default to 18. We choose 17, like local and CI | The version and the region can't be changed later: only a new project and a copy |
+
+Nothing is deleted when a limit is reached. **Neon runs only on Amazon's cloud** (AWS): it no longer
+creates projects on Azure, and never offered Google Cloud. Its regions near Colombia are N. Virginia
+(`aws-us-east-1`), Ohio (`aws-us-east-2`) and São Paulo (`aws-sa-east-1`). Sources:
+[Neon plans](https://neon.com/docs/introduction/plans), [Neon pricing](https://neon.com/pricing),
+[Neon regions](https://neon.com/docs/introduction/regions),
+[Postgres versions](https://neon.com/docs/postgresql/postgres-version-policy).
+
+**Not checked again**, since D7 is decided: Supabase (500 MB, paused after a week with too little
+activity) and Aiven (1 GB, may be powered off), as of Nov 11, 2026.
+
+**Google Cloud signup:** new accounts may be asked for a prepayment or card verification before the
+free tier applies.
