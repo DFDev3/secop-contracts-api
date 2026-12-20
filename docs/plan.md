@@ -15,7 +15,7 @@ Last updated: Dec 20, 2026.
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 4 (deployment), still to be broken into steps.
+**Next:** milestone 4, step 1 (accounts and limits).
 
 ## How the work is organized
 
@@ -257,12 +257,24 @@ Item 42 (automatic updates) now covers the Dockerfile too.
 
 ## Milestone 4: deployment
 
-Not broken into steps yet. What it has to cover:
+The API on Google Cloud Run and the database on Neon's free plan (D7), deployed by CI (D8).
 
-- The API on Google Cloud Run and the database on Neon's free plan (D7).
-- The rest of D8: publishing the image and deploying it, then checking the deployed API with
-  `scripts/check_api.py`.
-- Measuring the cold start: Neon waking up plus Cloud Run starting a container.
+| Step | Content | Deferred items | State |
+|---|---|---|---|
+| 1 | Accounts and limits: check the free limits again; the Google Cloud project with a budget alert, and the Neon project, in regions close to each other; `docs/deployment.md`, a record of every setting | 14, 29 | Next |
+| 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
+| 3 | The first deployment, by hand: the image in Google's registry; the Cloud Run service with the database address as a secret, one copy, a request time limit, keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
+| 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image, deploys it and checks it. GitHub signs in to Google without a stored key (Workload Identity Federation) | | |
+| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates | 4, 13, 42 | |
+| 6 | Design note (D7, D8), this plan, README with the live address | | |
+
+**Why this order.** The budget alert comes before anything can cost money. The database comes before
+the API, which can't answer anything without it. Deploying by hand comes before automating it, so
+each setting is made and understood once, and step 4 copies settings that are known to work.
+
+**Who does what.** Creating accounts and entering payment details is yours: I prepare each step and
+record the result. The database's address and other secrets never go through the chat: they are set
+as environment variables or stored in Google's secret store.
 
 ## Milestone 5: a small demo page
 

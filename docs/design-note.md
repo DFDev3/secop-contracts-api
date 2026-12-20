@@ -1054,7 +1054,16 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 
 ## D8. CI and the Docker image
 
-Deploying the image is milestone 4.
+**Deployment (decided Dec 20, 2026, built in milestone 4): CI deploys.** When the three jobs pass on
+`main`, a fourth publishes the image and deploys it to Cloud Run, then checks the live API.
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Deploy from CI** ✅ | Nothing goes online without passing the checks, and nobody has to remember to deploy | More to set up: GitHub needs permission to deploy, given without a stored key (Workload Identity Federation). A mistake on `main` that passes the checks goes online |
+| Deploy by hand, with one written command | Nothing to set up between GitHub and Google | Easy to forget, or to deploy something CI never checked |
+
+The first deployment is still made by hand (milestone 4, step 3), so each setting is understood
+before CI repeats it.
 
 ### CI (milestone 3, step 3, Dec 19, 2026)
 
