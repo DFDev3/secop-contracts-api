@@ -14,8 +14,8 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 `GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. In milestone 3, the automated tests, CI and API keys are done; the Docker
-image follows.
+is logged as JSON. Milestone 3 added automated tests, CI, API
+keys and a Docker image of the API. Next is milestone 4: putting it online.
 The [plan](docs/plan.md) has the details.
 
 ## What it does (planned)
@@ -62,6 +62,13 @@ each row it returns):
 uv run python -m scripts.explain_queries
 ```
 
+To run the API as its Docker image instead, the way it will run in the cloud, on
+<http://127.0.0.1:8080/docs>:
+
+```
+docker compose up -d --build api
+```
+
 ## Run the tests
 
 ```
@@ -77,7 +84,8 @@ uv run pytest --cov
 ```
 
 GitHub runs the same tests on every push, together with the linter and the data checks, which it
-runs on a [tiny made-up sample](tests/sample/README.md).
+runs on a [tiny made-up sample](tests/sample/README.md). It also builds the Docker image, starts it
+and sends it real requests.
 
 ## Stack
 

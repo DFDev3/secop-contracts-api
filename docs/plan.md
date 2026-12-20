@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 19, 2026.
+Last updated: Dec 20, 2026.
 
 ## Where things stand
 
@@ -11,11 +11,11 @@ Last updated: Dec 19, 2026.
 |---|---|---|
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
-| 3 | Tests, CI, authentication and Docker | 🚧 In progress: steps 1 to 4 of 5 done |
+| 3 | Tests, CI, authentication and Docker | ✅ Done (Dec 20, 2026) |
 | 4 | Deployment | Not started |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 3, step 5 (the API's Docker image).
+**Next:** milestone 4 (deployment), still to be broken into steps.
 
 ## How the work is organized
 
@@ -175,7 +175,7 @@ stopped and restarted; no automated tests yet.
 
 ---
 
-## Milestone 3: tests, CI, authentication and Docker 🚧
+## Milestone 3: tests, CI, authentication and Docker ✅
 
 | Step | Content | Deferred items | State |
 |---|---|---|---|
@@ -183,7 +183,7 @@ stopped and restarted; no automated tests yet.
 | 2 | Endpoint tests: what milestone 2 checked by hand | 3, 36, 40, the rest of 32, 35 and 37 | ✅ Done (Dec 19, 2026) |
 | 3 | CI with GitHub Actions (D8): the linter, the migrations, the tests and the data checks on every push | 12, 41 | ✅ Done (Dec 19, 2026) |
 | 4 | API-key authentication (D5): an `X-API-Key` header, only a hash of each key stored, a script to create keys; docs and health endpoints stay public | 17 | ✅ Done (Dec 19, 2026) |
-| 5 | The API's Docker image (D8), built by CI too | | Next |
+| 5 | The API's Docker image (D8), which CI builds, starts and sends real requests to | | ✅ Done (Dec 20, 2026) |
 
 **Why this order.** Tests come first because everything after them changes code that only hand
 checks protect. CI comes before authentication so the biggest change is checked on every push. The
@@ -244,12 +244,24 @@ Raised: items 43 and 44.
 Found while reviewing step 3: CI cancelled a commit's run when a newer commit followed, so now each
 one runs to the end.
 
+### Step 5, as built
+
+| Batch | Content |
+|---|---|
+| 1 | The image (`Dockerfile`, `.dockerignore`), with only the API; `alembic` and `httpx` in a group of their own |
+| 2 | `start.sh`: the port from outside, a clean stop, no start without `DATABASE_URL`, redirects that stay on HTTPS; the API as an optional Docker Compose service |
+| 3 | `scripts/check_api.py`, and a CI job that builds the image, starts it and sends it real requests |
+| 4 | Design note (D8, D6, D1), this plan, README |
+
+Item 42 (automatic updates) now covers the Dockerfile too.
+
 ## Milestone 4: deployment
 
 Not broken into steps yet. What it has to cover:
 
 - The API on Google Cloud Run and the database on Neon's free plan (D7).
-- The rest of D8.
+- The rest of D8: publishing the image and deploying it, then checking the deployed API with
+  `scripts/check_api.py`.
 - Measuring the cold start: Neon waking up plus Cloud Run starting a container.
 
 ## Milestone 5: a small demo page

@@ -4,10 +4,9 @@ This note records every significant design decision: what we chose, what else we
 why the choice fits *this* project, and what we give up. It's written to be read top to bottom
 by someone new to the project, including future me.
 
-Decisions D1–D7 and D9–D13 are made. D8 is half made (CI; Docker is
-pending). What is built, what comes next and
-what is deferred is tracked in the [plan](plan.md); this note keeps the decisions and their
-trade-offs.
+Every decision so far, D1 to D13, is made. D8 will grow with the deployment (milestone 4). What is
+built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
+decisions and their trade-offs.
 
 Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
@@ -117,12 +116,14 @@ secop-contracts-api/
 │       └── summaries.py # GET /summaries/by-entity, /by-month, /by-type
 ├── scripts/
 │   ├── import_secop.py  # download and load the sample (D3)
-│   └── api_keys.py      # create, list and revoke API keys (D5)
+│   ├── api_keys.py      # create, list and revoke API keys (D5)
+│   └── check_api.py     # send real requests to a running API (D8)
 ├── migrations/          # Alembic migration files
 ├── tests/
 ├── docs/                # this note, the architecture diagram, the scale note
-├── docker-compose.yml   # local PostgreSQL
-├── Dockerfile
+├── docker-compose.yml   # local PostgreSQL, and the API's image when asked for
+├── Dockerfile           # the API's image (D8)
+├── start.sh             # how the API starts inside its image (D8)
 └── pyproject.toml
 ```
 
@@ -674,7 +675,8 @@ temporary folder, and the waits between attempts are written down, not waited. S
 **Not covered:** whether the real datos.gov.co still answers in the format we expect, and
 `scripts/explain_queries.py`. Also, Uvicorn writing a bug's stack trace in our log format: only
 checked by hand, since the test client doesn't run Uvicorn. The same goes for noticing a database
-whose machine has vanished (D9).
+whose machine has vanished (D9). The tests don't run the API as it's deployed either: a separate CI
+job does that (D8).
 
 ---
 
@@ -1048,19 +1050,20 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 
 ---
 
-## D8. CI pipeline (Docker pending)
+## D8. CI and the Docker image
 
-The API's Docker image is milestone 3, step 5, and deploying it is milestone 4.
+Deploying the image is milestone 4.
 
 ### CI (milestone 3, step 3, Dec 19, 2026)
 
-**Choice: GitHub Actions, on every push, in two jobs that run at the same time**
-([.github/workflows/ci.yml](../.github/workflows/ci.yml)). The first run took 8 and 30 seconds.
+**Choice: GitHub Actions, on every push, in three jobs that run at the same time**
+([.github/workflows/ci.yml](../.github/workflows/ci.yml)). They take about 10, 30 and 40 seconds.
 
 | Job | What it runs |
 |---|---|
 | Linter and formatting | `ruff check` and `ruff format --check` |
 | Tests and data checks | PostgreSQL 17 next to the job; all the tests, which build the database with every migration; then the README's own commands on a tiny sample: migrate, import, `check_data` |
+| Docker image (step 5) | Builds the image, starts it next to a database and sends it real requests (below) |
 
 *Alternatives:* GitLab CI or CircleCI do the same, but the code is on GitHub, and its standard
 machines are free for public repositories. Checks that run before each commit on our own machine
@@ -1087,6 +1090,59 @@ The real data is checked by the same command after each real import.
 - **We checked that it can fail.** One commit broke it on purpose (an unused import, and a contract
   signed outside the sample's dates): the linter, the tests and the data checks each failed. The next
   commit undoes it.
+
+### The Docker image (milestone 3, step 5, Dec 20, 2026)
+
+**Choice: one image with only the API in it** ([Dockerfile](../Dockerfile)), 70 MB compressed. The same
+image runs on our machine, in CI and, from milestone 4, on Cloud Run. Only its settings change.
+
+| What goes in | Pros | Cons |
+|---|---|---|
+| **Only the API** ✅ | Smaller, and less code within reach of the internet | Migrations, the import and the key command run from our machine, against the cloud database |
+| Also the migrations and scripts | Those could run in the cloud too | Carries tools the API never uses to answer a request |
+
+The sample is loaded once and migrations are rare, so running them from our machine is enough. Their
+libraries (`alembic`, `httpx`) are in a group of their own in `pyproject.toml`, `data`, which the image
+leaves out.
+
+**How it's built:**
+
+- **In two stages.** The first installs the libraries, with the exact versions of `uv.lock`. The
+  second copies only the result, so the installer isn't in the image.
+- **Libraries before code.** Docker repeats only the steps after the first change, and our code
+  changes far more often than the libraries.
+- **Nothing gets in unless it's listed** (`.dockerignore`). A list of what to leave out could forget a
+  secret.
+- **The API runs as a user who can't change anything,** not even its own code.
+- **On `python:3.13-slim`.** *Alternative:* Alpine is smaller, but uses a different C library, so some
+  packages behave differently or have to be compiled. *Trade-off:* the tag isn't pinned to an exact
+  copy, so two builds months apart can differ. In exchange, each build gets that day's security fixes
+  (plan item 42).
+
+**How it starts** ([start.sh](../start.sh)):
+
+- **Without `DATABASE_URL` it doesn't start, and says why.** The code's default is the local database.
+  In the cloud that default would start normally and answer 503 to everything, which is harder to
+  understand.
+- **The port comes from `PORT`,** which Cloud Run sets.
+- **Told to stop, it finishes the open requests,** for up to 8 seconds. Cloud Run ends it by force
+  after 10.
+- **It believes the header that says a request came over HTTPS.** Cloud Run receives HTTPS and passes
+  the request on as HTTP. Without this, `/contracts/` redirected to an `http://` address, where some
+  clients would have sent their key unencrypted. *Trade-off:* anyone who reaches the container without
+  going through Cloud Run could fake that header. Nothing but redirects depends on it.
+
+**What CI checks.** The tests run the code on a machine with every library, so they can all pass while
+the image is broken: a library missing from it, a wrong start command. So CI starts the image with
+Docker Compose, loads the tiny sample, and checks that:
+
+- the API reaches its database, refuses a request without a key, and answers one with a key
+  (`scripts/check_api.py`, which can be pointed at the deployed API too);
+- redirects stay on HTTPS;
+- it stops by itself, and doesn't start without a database address.
+
+Each check was seen to fail, by breaking the image in six ways on purpose. CI then throws the image
+away: publishing it belongs to milestone 4.
 
 ---
 
