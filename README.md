@@ -18,7 +18,7 @@ is logged as JSON. Milestone 3 added automated tests, CI, API
 keys and a Docker image of the API. Next is milestone 4: putting it online.
 The [plan](docs/plan.md) has the details.
 
-## What it does (planned)
+## What it does
 
 - `GET /contracts`: list contracts, filtered by entity, contract type, date range and amount, with
   cursor pagination
