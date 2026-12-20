@@ -84,13 +84,14 @@ def test_a_contract(client, db):
 @pytest.fixture
 def tokyo_connections(database):
     """New connections to the test database start in Tokyo time: the server's choice, not ours."""
+    name = engine.url.database  # the test database in use, whatever its name
     with engine.connect() as conn:
-        conn.execute(text("ALTER DATABASE secop_test SET timezone TO 'Asia/Tokyo'"))
+        conn.execute(text(f"ALTER DATABASE \"{name}\" SET timezone TO 'Asia/Tokyo'"))
         conn.commit()
     engine.dispose()  # so the next requests open new connections, which read the setting
     yield
     with engine.connect() as conn:
-        conn.execute(text("ALTER DATABASE secop_test RESET timezone"))
+        conn.execute(text(f'ALTER DATABASE "{name}" RESET timezone'))
         conn.commit()
     engine.dispose()
 

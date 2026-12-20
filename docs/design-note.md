@@ -8,7 +8,8 @@ Every decision so far, D1 to D13, is made. D8 will grow with the deployment (mil
 built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
 decisions and their trade-offs.
 
-Last updated: Nov 11, 2026, after an outside review of D1–D4 and D7. The review changed: an
+Last updated: Dec 20, 2026, at the end of milestone 3, which added D5 (API keys), D6 (tests) and D8
+(CI and the Docker image). Earlier, an outside review of D1–D4 and D7 (Nov 11, 2026) changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
 verified Neon storage limit and Aiven wording (D7).
@@ -673,7 +674,8 @@ temporary folder, and the waits between attempts are written down, not waited. S
 5% limit and the check against the manifest are tested without the network.
 
 **Not covered:** whether the real datos.gov.co still answers in the format we expect, and
-`scripts/explain_queries.py`. Also, Uvicorn writing a bug's stack trace in our log format: only
+`scripts/explain_queries.py`. `scripts/check_api.py` has no tests of its own either: CI runs it on
+the image, and breaking the image on purpose showed it fails when it should (D8). Also, Uvicorn writing a bug's stack trace in our log format: only
 checked by hand, since the test client doesn't run Uvicorn. The same goes for noticing a database
 whose machine has vanished (D9). The tests don't run the API as it's deployed either: a separate CI
 job does that (D8).

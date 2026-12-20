@@ -78,7 +78,7 @@ def test_filters(client, five_contracts, filters, expected):
     assert ids(client.get("/contracts", params=filters)) == expected
 
 
-def test_a_list_takes_one_query(client, five_contracts):
+def test_a_list_takes_one_query_for_its_contracts(client, five_contracts):
     """Each contract comes with its entity. Fetching those one by one would be a query per row."""
     queries = []
 
