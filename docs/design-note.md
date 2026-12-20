@@ -716,6 +716,17 @@ a demo needs.
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
 Neon, so local and cloud behave the same.
 
+**Regions (decided Dec 20, 2026): both in Northern Virginia,** Cloud Run in `us-east4` and Neon in
+`aws-us-east-1`. Neon runs only on Amazon's cloud, so the API and the database are on different
+clouds; in the same area, each query still travels a short distance.
+
+| Pair | Pros | Cons |
+|---|---|---|
+| **Northern Virginia, both** ✅ | The two close together. Google's cheaper pricing tier, and Cloud Run's free data allowance covers North America | Not in South America, though traffic from Colombia usually reaches the US through Miami |
+| São Paulo, both | In South America | Google's more expensive tier; no free data allowance there; not closer to Colombia in practice |
+
+Neither choice can be changed later without a new Neon project and a copy of the data.
+
 ---
 
 ## D9. Errors and logs

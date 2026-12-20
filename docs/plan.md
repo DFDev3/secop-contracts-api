@@ -263,9 +263,9 @@ The API on Google Cloud Run and the database on Neon's free plan (D7), deployed 
 |---|---|---|---|
 | 1 | Accounts and limits: check the free limits again; the Google Cloud project with a budget alert, and the Neon project, in regions close to each other; `docs/deployment.md`, a record of every setting | 14, 29 | Next |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
-| 3 | The first deployment, by hand: the image in Google's registry; the Cloud Run service with the database address as a secret, one copy, a request time limit, keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
+| 3 | The first deployment, by hand: the image in Google's registry; the Cloud Run service with the database address as a secret, one copy, a request time limit, keys kept out of its logs; old images deleted automatically; `scripts/check_api.py` against the real address | 39, 43, 44, 45 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image, deploys it and checks it. GitHub signs in to Google without a stored key (Workload Identity Federation) | | |
-| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates | 4, 13, 42 | |
+| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting Neon's monthly data allowance | 4, 13, 42, 46 | |
 | 6 | Design note (D7, D8), this plan, README with the live address | | |
 
 **Why this order.** The budget alert comes before anything can cost money. The database comes before
@@ -315,6 +315,8 @@ list and into the step that built it.
 | 42 | Dependabot: grouped monthly pull requests that update the libraries, the pinned GitHub Actions and the Dockerfile (Python and uv), tested by CI. Also rebuild the image now and then | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own. Fixes published under the same Python image tag don't raise a pull request: they arrive only when the image is rebuilt | M4, before the API goes public | M3 steps 3 and 5 |
 | 43 | Keep API keys out of Cloud Run's own request logs (exclude those logs, or clean them) | Cloud Run records every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; Cloud Run's doesn't | M4 | M3 step 4 |
 | 44 | Set Cloud Run's maximum to one copy of the API | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. It also caps the cost of a flood of requests, including those with invalid keys, which aren't limited. The price: one copy can only take so much traffic. During a deployment two copies may still run for a moment | M4 | M3 step 4 |
+| 45 | Delete old images automatically (an Artifact Registry cleanup rule, keeping the last few) | Each deployment stores a new image, and the free storage is 0.5 GiB. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 3 | M4 step 1 |
+| 46 | Protect Neon's monthly data allowance: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward 5 GB a month. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use it up in about a day, and Neon would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
 
 ### Already promised in the design note
 
