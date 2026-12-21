@@ -32,7 +32,7 @@ def checks(key: str) -> list[Check]:
         ("a key gets contracts", has_items, "/contracts?limit=1", with_key),
         ("a key gets a summary", has_items, "/summaries/by-entity", with_key),
         ("the docs open", lambda r: r.status_code == 200, "/docs", {}),
-        # What Cloud Run tells the API about a request that came over HTTPS. A redirect to http://
+        # What the host tells the API about a request that came over HTTPS. A redirect to http://
         # would make the client send its key unencrypted.
         ("redirects stay on HTTPS", goes_to_https, "/contracts/", {"X-Forwarded-Proto": "https"}),
     ]

@@ -6,12 +6,12 @@
 : "${DATABASE_URL:?is not set. The API needs the address of its database.}"
 
 # exec: the server replaces this shell, so it's the one that receives the order to stop.
-# --port: Cloud Run says which port in PORT.
+# --port: the host (Render) says which port in PORT.
 # --timeout-graceful-shutdown: when told to stop, finish the open requests, for up to 8 seconds.
-#   Cloud Run ends the process after 10.
-# --forwarded-allow-ips: Cloud Run receives the HTTPS request and passes it on as HTTP, with a
+#   Hosts end the process by force some seconds later (Cloud Run after 10).
+# --forwarded-allow-ips: the host receives the HTTPS request and passes it on as HTTP, with a
 #   header saying it was HTTPS. Believe it, or our redirects would send clients, and their keys,
-#   to an unencrypted address. "*" because every request comes through Cloud Run.
+#   to an unencrypted address. "*" because every request comes through the host.
 exec uvicorn app.main:app \
     --host 0.0.0.0 \
     --port "${PORT:-8080}" \

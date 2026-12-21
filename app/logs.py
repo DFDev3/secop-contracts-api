@@ -1,7 +1,8 @@
 """Logs: one JSON object per line on stdout, one line per request (D9).
 
-Cloud Run collects whatever the process writes to stdout. When a line is JSON, Cloud Logging
-reads `severity`, `message` and `time` from it and keeps the other fields searchable. The field
+The host (Render) collects whatever the process writes to stdout. When a line is JSON, log services
+such as Google's Cloud Logging read `severity`, `message` and `time` from it and keep the other
+fields searchable. The field
 names are a contract: Project 4 will query them in BigQuery, so add fields, don't rename them.
 
 Not logged on purpose: the client's IP address (personal data nothing here needs) and headers

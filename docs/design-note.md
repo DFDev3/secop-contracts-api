@@ -83,8 +83,8 @@ SQLAlchemy builds it safely and still lets us read the generated SQL. **Alembic*
 under version control as migrations, the same way Git does for code.
 
 **Sync, not async:** endpoints are plain functions, not `async`. Async only pays off under heavy
-concurrent I/O, and it's a common source of beginner bugs. Cloud Run can also scale out with more
-instances. We can revisit this in the scale note.
+concurrent I/O, and it's a common source of beginner bugs. A host can also run more copies of the
+API. We can revisit this in the scale note.
 
 **Tooling:** `uv` **replaces `pip` and virtual environments** with one tool. It installs the Python
 version, creates and manages the project's virtual environment (`.venv`), installs dependencies, and
@@ -578,7 +578,7 @@ requests a minute. Health and the docs stay public.** Built in milestone 3, step
   asked. A wrong key and a revoked one get the same answer. If the database can't be reached to check
   a key, the answer is 503, not the data.
 - **Keys stay out of our logs.** Headers aren't logged, and a key sent in the URL by mistake is
-  covered. Cloud Run's own logs are plan item 43. Each request line says which key was used, by
+  covered. The host's own logs are plan item 43. Each request line says which key was used, by
   number.
 
 **The limit: 60 requests a minute per key, then 429 with `Retry-After`.**
@@ -682,7 +682,7 @@ job does that (D8).
 
 ---
 
-## D7. Where to host PostgreSQL (free tier)
+## D7. Where to host the database and the API (free tier)
 
 **Choice: Neon, free plan.** Limits checked on the official pages on Nov 11, 2026. Re-check them at
 signup, because free plans change.
@@ -708,24 +708,57 @@ local load). It's also plain PostgreSQL, so moving off Neon later means changing
 **Trade-off:** the first request after an idle period is slower while the compute wakes up. Neon
 says resuming takes
 [a few hundred milliseconds](https://neon.com/faqs/best-free-low-cost-managed-postgres-services).
-On top of that, Cloud Run may start a new container (its own *cold start*). So the first request
-after a quiet period can take noticeably longer than the rest. For a demo API that's acceptable, and
-the README will mention it. We'll measure it in milestone 4. 100 CU-hours a month is far more than
+On top of that, the API's host may have to start its container (its own *cold start*): on Render's
+free plan, after 15 minutes without traffic, that takes about a minute (see below). So the first
+request after a quiet period is much slower than the rest. For a demo API that's acceptable, and the
+README will mention it. We'll measure it in milestone 4. 100 CU-hours a month is far more than
 a demo needs.
 
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
 Neon, so local and cloud behave the same.
 
-**Regions (decided Dec 20, 2026): both in Northern Virginia,** Cloud Run in `us-east4` and Neon in
-`aws-us-east-1`. Neon runs only on Amazon's cloud, so the API and the database are on different
-clouds; in the same area, each query still travels a short distance.
+### The API: Render, free plan (switched Dec 20, 2026)
 
-| Pair | Pros | Cons |
-|---|---|---|
-| **Northern Virginia, both** ✅ | The two close together. Google's cheaper pricing tier, and Cloud Run's free data allowance covers North America | Not in South America, though traffic from Colombia usually reaches the US through Miami |
-| São Paulo, both | In South America | Google's more expensive tier; no free data allowance there; not closer to Colombia in practice |
+**Choice: Render's free web service, running our Docker image.** The plan was Google Cloud Run. It
+was dropped before anything was deployed, because Google requires a billing account with a card even
+for its free tier, and this project is to run without one.
 
-Neither choice can be changed later without a new Neon project and a copy of the data.
+| Host | Card | Runs our image | Free plan | When idle |
+|---|---|---|---|---|
+| **Render** ✅ | Not required by its pages; it may ask for one as an identity check | Yes | 512 MB, 0.1 CPU, 750 hours and 5 GB sent a month, one copy | Stops after 15 minutes; **about a minute to start again** |
+| Google Cloud Run | **Required**, even within the free tier | Yes | 2 million requests a month; several copies when busy | Stops, and starts again in seconds |
+| Vercel | Not mentioned | No: FastAPI runs as a function, without the image | 4 CPU-hours and 100 GB a month; logs kept an hour | Per request |
+| Back4app | No | Yes | 256 MB, 0.25 CPU, 100 GB | Not published |
+
+Hugging Face Spaces needs a paid plan for Docker and blocks PostgreSQL's port. Koyeb, Fly.io and
+Railway ask for a card or a hold on one.
+
+**Why Render:** the image, its start script and CI's checks stay as they are, and it reads the port
+from `PORT` like the image expects. Its free plan runs exactly one copy, so the per-key limit (D5)
+holds. *Trade-offs:*
+- **A much slower first request.** After 15 minutes without traffic the container stops, and the next
+  request waits about a minute for it, plus Neon's wake-up. Cloud Run would take seconds. Measured in
+  milestone 4, step 5.
+- **5 GB sent a month.** Past it, without a card, Render suspends the service until the next month:
+  the same risk as Neon's allowance (plan item 46).
+- **Render may restart a free service at any time,** and may ask for a card to verify the account.
+- **Log storage and Project 4.** Cloud Run's logs could flow into BigQuery directly. With Render,
+  getting them there is a question for Project 4.
+
+Sources: [Render free plan](https://render.com/docs/free), [Render pricing](https://render.com/pricing),
+[Render and Docker](https://render.com/docs/docker), [Vercel and FastAPI](https://vercel.com/docs/frameworks/backend/fastapi),
+[Vercel Hobby plan](https://vercel.com/docs/plans/hobby),
+[Back4app containers](https://www.back4app.com/pricing/container-as-a-service),
+[Hugging Face Docker Spaces](https://huggingface.co/docs/hub/spaces-overview).
+
+**Regions: the database next to the API.** Neon runs only on Amazon's cloud, and Render on its own, so
+the two are on different networks; in the same area, each query still travels a short distance.
+Render's pages don't say which regions its free plan offers. Virginia (Neon `aws-us-east-1`) is
+preferred, Ohio (`aws-us-east-2`) otherwise: both in the US East, where traffic from Colombia usually
+arrives through Miami. São Paulo was considered and isn't closer in practice. So Render's region is
+chosen first, and Neon's to match it: Neon's can't be changed later without a new project and a copy
+of the data. (Before the switch, the decision was Northern Virginia for both, with Cloud Run in
+`us-east4`.)
 
 ---
 
@@ -779,8 +812,8 @@ into a response, unknown URLs included, so the shape is written once. The genera
 
 ### Logs
 
-- **JSON on stdout.** Cloud Run collects stdout, and Cloud Logging reads `severity`, `message` and
-  `time` from each line. Each request line also has `request_id`, `method`, `path`, `route` (the
+- **JSON on stdout.** The host collects stdout. Log services such as Google's Cloud Logging read
+  `severity`, `message` and `time` from each line. Each request line also has `request_id`, `method`, `path`, `route` (the
   URL's pattern, which groups requests), `query`, `status`, `duration_ms` and `key_id` (the
   number of the API key, never the key). **These names are a
   contract:** Project 4 will query them in BigQuery. *Trade-off:* harder to read in a local
@@ -1066,12 +1099,12 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 ## D8. CI and the Docker image
 
 **Deployment (decided Dec 20, 2026, built in milestone 4): CI deploys.** When the three jobs pass on
-`main`, a fourth publishes the image and deploys it to Cloud Run, then checks the live API.
+`main`, a fourth publishes the image to GitHub's registry, asks Render to deploy it, then checks the live API.
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Deploy from CI** ✅ | Nothing goes online without passing the checks, and nobody has to remember to deploy | More to set up: GitHub needs permission to deploy, given without a stored key (Workload Identity Federation). A mistake on `main` that passes the checks goes online |
-| Deploy by hand, with one written command | Nothing to set up between GitHub and Google | Easy to forget, or to deploy something CI never checked |
+| **Deploy from CI** ✅ | Nothing goes online without passing the checks, and nobody has to remember to deploy | More to set up: GitHub needs a secret that lets it start a deployment (Render's deploy hook). A mistake on `main` that passes the checks goes online |
+| Deploy by hand, with one written command | Nothing to set up between GitHub and Render | Easy to forget, or to deploy something CI never checked |
 
 The first deployment is still made by hand (milestone 4, step 3), so each setting is understood
 before CI repeats it.
@@ -1116,7 +1149,7 @@ The real data is checked by the same command after each real import.
 ### The Docker image (milestone 3, step 5, Dec 20, 2026)
 
 **Choice: one image with only the API in it** ([Dockerfile](../Dockerfile)), 70 MB compressed. The same
-image runs on our machine, in CI and, from milestone 4, on Cloud Run. Only its settings change.
+image runs on our machine, in CI and, from milestone 4, on Render (D7). Only its settings change.
 
 | What goes in | Pros | Cons |
 |---|---|---|
@@ -1146,13 +1179,13 @@ leaves out.
 - **Without `DATABASE_URL` it doesn't start, and says why.** The code's default is the local database.
   In the cloud that default would start normally and answer 503 to everything, which is harder to
   understand.
-- **The port comes from `PORT`,** which Cloud Run sets.
-- **Told to stop, it finishes the open requests,** for up to 8 seconds. Cloud Run ends it by force
-  after 10.
-- **It believes the header that says a request came over HTTPS.** Cloud Run receives HTTPS and passes
+- **The port comes from `PORT`,** which the host sets.
+- **Told to stop, it finishes the open requests,** for up to 8 seconds. Cloud Run, the host first
+  planned, ends a container by force after 10; Render's wait is checked in milestone 4, step 3.
+- **It believes the header that says a request came over HTTPS.** The host receives HTTPS and passes
   the request on as HTTP. Without this, `/contracts/` redirected to an `http://` address, where some
   clients would have sent their key unencrypted. *Trade-off:* anyone who reaches the container without
-  going through Cloud Run could fake that header. Nothing but redirects depends on it.
+  going through the host could fake that header. Nothing but redirects depends on it.
 
 **What CI checks.** The tests run the code on a machine with every library, so they can all pass while
 the image is broken: a library missing from it, a wrong start command. So CI starts the image with
@@ -1173,8 +1206,19 @@ away: publishing it belongs to milestone 4.
 Checked again on the official pages before creating any account (plan item 14). Free plans change:
 check again before relying on a number. None of the Google pages shows a date; Neon's do.
 
-**Google Cloud.** Every free amount below is per month. Cloud Run's and the registry's are shared by
-every project on one billing account; Logging's is per project.
+**Render, free plan.** Read on its pages the same day; they show no date. Details in D7.
+
+| Limit | Free | When it's reached |
+|---|---|---|
+| Running time | 750 instance hours a month per workspace; a stopped service uses none | Free services suspended until the next month |
+| Data sent | 5 GB a month | Without a card: suspended until the next month |
+| Size | 512 MB of memory, 0.1 CPU, one copy | |
+| Idle | Stops after 15 minutes without traffic; about a minute to start | |
+| Builds | 500 minutes a month | Without a card, no new builds until the next month |
+
+**Google Cloud, no longer used (D7):** kept for reference. Every free amount below is per month.
+Cloud Run's and the registry's are shared by every project on one billing account; Logging's is per
+project. All of them need a billing account with a card.
 
 | Service | What we use it for | Free each month | Beyond that |
 |---|---|---|---|

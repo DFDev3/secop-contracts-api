@@ -89,7 +89,7 @@ and sends it real requests.
 
 ## Stack
 
-Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHub Actions · Google Cloud Run
+Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHub Actions · Render · Neon
 
 ## Documentation
 

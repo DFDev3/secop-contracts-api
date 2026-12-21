@@ -1,7 +1,7 @@
 """Application settings, read from environment variables (or a local .env file).
 
 Keeping configuration out of the code means the same code runs locally, in CI and on
-Cloud Run; only the environment changes.
+Render; only the environment changes.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict

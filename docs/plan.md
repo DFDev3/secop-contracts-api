@@ -257,24 +257,30 @@ Item 42 (automatic updates) now covers the Dockerfile too.
 
 ## Milestone 4: deployment
 
-The API on Google Cloud Run and the database on Neon's free plan (D7), deployed by CI (D8).
+The API on Render's free plan and the database on Neon's free plan, neither with a card (D7),
+deployed by CI (D8). Until Dec 20, 2026 the API's host was to be Google Cloud Run; Google requires a
+card even for its free tier, so it was dropped before anything was deployed.
 
 | Step | Content | Deferred items | State |
 |---|---|---|---|
-| 1 | Accounts and limits: check the free limits again; the Google Cloud project with a budget alert, and the Neon project, in regions close to each other; `docs/deployment.md`, a record of every setting | 14, 29 | Next |
+| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
-| 3 | The first deployment, by hand: the image in Google's registry; the Cloud Run service with the database address as a secret, one copy, a request time limit, keys kept out of its logs; old images deleted automatically; `scripts/check_api.py` against the real address | 39, 43, 44, 45 | |
-| 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image, deploys it and checks it. GitHub signs in to Google without a stored key (Workload Identity Federation) | | |
-| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting Neon's monthly data allowance | 4, 13, 42, 46 | |
+| 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
+| 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
+| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting the monthly data allowances of Neon and Render | 4, 13, 42, 46 | |
 | 6 | Design note (D7, D8), this plan, README with the live address | | |
 
-**Why this order.** The budget alert comes before anything can cost money. The database comes before
+**Why this order.** The limits are checked before any account exists. The database comes before
 the API, which can't answer anything without it. Deploying by hand comes before automating it, so
 each setting is made and understood once, and step 4 copies settings that are known to work.
 
 **Who does what.** Creating accounts and entering payment details is yours: I prepare each step and
 record the result. The database's address and other secrets never go through the chat: they are set
-as environment variables or stored in Google's secret store.
+as environment variables, as Render's secret settings, or as GitHub secrets.
+
+**Left from the Google plan:** a Google Cloud project, `secop-contracts-api`, created on Dec 20, 2026,
+with no billing account linked and nothing in it, and `gcloud` installed on the development machine.
+Both can be removed; neither costs anything.
 
 ## Milestone 5: a small demo page
 
@@ -311,12 +317,12 @@ list and into the step that built it.
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented. The tiny sample in `tests/sample/` is one more set of files that could be loaded by mistake | Not placed yet: only if the API ever loads another slice | M2 step 5 |
-| 39 | Use Neon's direct address, not the pooled one, and set Cloud Run's request time limit | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. Cloud Run's limit answers the client even when the database is frozen; its default is minutes long | M4 | M2 step 8 |
+| 39 | Use Neon's direct address, not the pooled one, and a request time limit at the host if it offers one | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. A limit at the host answers the client even when the database is frozen | M4 | M2 step 8 |
 | 42 | Dependabot: grouped monthly pull requests that update the libraries, the pinned GitHub Actions and the Dockerfile (Python and uv), tested by CI. Also rebuild the image now and then | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own. Fixes published under the same Python image tag don't raise a pull request: they arrive only when the image is rebuilt | M4, before the API goes public | M3 steps 3 and 5 |
-| 43 | Keep API keys out of Cloud Run's own request logs (exclude those logs, or clean them) | Cloud Run records every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; Cloud Run's doesn't | M4 | M3 step 4 |
-| 44 | Set Cloud Run's maximum to one copy of the API | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. It also caps the cost of a flood of requests, including those with invalid keys, which aren't limited. The price: one copy can only take so much traffic. During a deployment two copies may still run for a moment | M4 | M3 step 4 |
-| 45 | Delete old images automatically (an Artifact Registry cleanup rule, keeping the last few) | Each deployment stores a new image, and the free storage is 0.5 GiB. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 3 | M4 step 1 |
-| 46 | Protect Neon's monthly data allowance: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward 5 GB a month. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use it up in about a day, and Neon would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
+| 43 | Keep API keys out of the host's own request logs: check whether Render records full URLs, and if so what can be done | A host may record every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; the host's doesn't | M4 | M3 step 4 |
+| 44 | Keep the API to one copy | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. Render's free plan runs exactly one; check it, and keep it so if the plan ever changes. During a deployment two copies may still run for a moment | M4 step 3 | M3 step 4 |
+| 45 | Delete old images from GitHub's registry, keeping the last few, if its storage terms make it necessary | Each deployment stores a new image. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 4 | M4 step 1 |
+| 46 | Protect the monthly data allowances: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward Neon's 5 GB a month, and everything it sends counts toward Render's 5 GB. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use either up in about a day, and that service would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
 
 ### Already promised in the design note
 

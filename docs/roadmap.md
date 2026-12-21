@@ -6,7 +6,8 @@ in the [plan](plan.md).
 
 ## Project 1: Contracts API (current)
 
-FastAPI, PostgreSQL, Docker, Cloud Run, tests, CI. No change to its scope.
+FastAPI, PostgreSQL, Docker, tests, CI, deployed on Render and Neon (Google Cloud Run until Dec 20,
+2026: it needs a card, D7). No change to its scope.
 
 ## Project 2: ELT pipeline to BigQuery
 
