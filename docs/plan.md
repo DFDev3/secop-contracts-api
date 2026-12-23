@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 20, 2026.
+Last updated: Dec 23, 2026.
 
 ## Where things stand
 
@@ -323,6 +323,7 @@ list and into the step that built it.
 | 44 | Keep the API to one copy | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. Render's free plan runs exactly one; check it, and keep it so if the plan ever changes. During a deployment two copies may still run for a moment | M4 step 3 | M3 step 4 |
 | 45 | Delete old images from GitHub's registry, keeping the last few, if its storage terms make it necessary | Each deployment stores a new image. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 4 | M4 step 1 |
 | 46 | Protect the monthly data allowances: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward Neon's 5 GB a month, and everything it sends counts toward Render's 5 GB. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use either up in about a day, and that service would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
+| 47 | Get the API's logs into BigQuery | Project 4 queries them there. Cloud Run's logs could have gone there directly; Render keeps them in its own log view, so they need a way out. Which one is decided then, since Render's options may change | Project 4 | M4 step 1 |
 
 ### Already promised in the design note
 

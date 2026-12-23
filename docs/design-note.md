@@ -743,7 +743,7 @@ holds. *Trade-offs:*
   the same risk as Neon's allowance (plan item 46).
 - **Render may restart a free service at any time,** and may ask for a card to verify the account.
 - **Log storage and Project 4.** Cloud Run's logs could flow into BigQuery directly. With Render,
-  getting them there is a question for Project 4.
+  getting them there is a question for Project 4 (plan item 47).
 
 Sources: [Render free plan](https://render.com/docs/free), [Render pricing](https://render.com/pricing),
 [Render and Docker](https://render.com/docs/docker), [Vercel and FastAPI](https://vercel.com/docs/frameworks/backend/fastapi),
