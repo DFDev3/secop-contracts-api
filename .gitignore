@@ -24,3 +24,7 @@ dist/
 .idea/
 Thumbs.db
 .DS_Store
+
+# --- Neon's local tools (project link, Claude connector) ---
+.neon
+.mcp.json

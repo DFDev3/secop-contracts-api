@@ -263,7 +263,7 @@ card even for its free tier, so it was dropped before anything was deployed.
 
 | Step | Content | Deferred items | State |
 |---|---|---|---|
-| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked, Render account ready |
+| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked, Render account and Neon project ready |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
 | 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |

@@ -715,7 +715,13 @@ README will mention it. We'll measure it in milestone 4. 100 CU-hours a month is
 a demo needs.
 
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
-Neon, so local and cloud behave the same.
+Neon, so local and cloud behave the same. Neon's guided setup creates PostgreSQL 18 without asking,
+and a project's version can't be changed, so the project was created again on 17 (Dec 24, 2026) rather
+than moving the local database and CI to 18.
+
+**Two addresses, two files:** `.env` keeps the local database's address and `.env.neon` the live one;
+Git ignores both. Neon's own setup command writes the live address into `.env`, where a command meant
+for the local data would change the live data, so that step was skipped.
 
 ### The API: Render, free plan (switched Dec 20, 2026)
 
