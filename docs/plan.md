@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 23, 2026.
+Last updated: Dec 24, 2026.
 
 ## Where things stand
 
@@ -263,7 +263,7 @@ card even for its free tier, so it was dropped before anything was deployed.
 
 | Step | Content | Deferred items | State |
 |---|---|---|---|
-| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked |
+| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked, Render account ready |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
 | 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
@@ -319,8 +319,8 @@ list and into the step that built it.
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented. The tiny sample in `tests/sample/` is one more set of files that could be loaded by mistake | Not placed yet: only if the API ever loads another slice | M2 step 5 |
 | 39 | Use Neon's direct address, not the pooled one, and a request time limit at the host if it offers one | The time limit on queries is set when a connection opens, which Neon's pooler doesn't accept. A limit at the host answers the client even when the database is frozen | M4 | M2 step 8 |
 | 42 | Dependabot: grouped monthly pull requests that update the libraries, the pinned GitHub Actions and the Dockerfile (Python and uv), tested by CI. Also rebuild the image now and then | Versions are fixed on purpose (`uv.lock`, actions pinned to a commit), so security fixes don't arrive on their own. Fixes published under the same Python image tag don't raise a pull request: they arrive only when the image is rebuilt | M4, before the API goes public | M3 steps 3 and 5 |
-| 43 | Keep API keys out of the host's own request logs: check whether Render records full URLs, and if so what can be done | A host may record every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; the host's doesn't | M4 | M3 step 4 |
-| 44 | Keep the API to one copy | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. Render's free plan runs exactly one; check it, and keep it so if the plan ever changes. During a deployment two copies may still run for a moment | M4 step 3 | M3 step 4 |
+| 43 | Keep API keys out of the host's own request logs. Render's free plan keeps none ([its docs](https://render.com/docs/logging): they start with the Pro plan). Confirm it on the running service | A host may record every request's full URL, outside our code. Our log covers a key sent in the URL by mistake; the host's doesn't | M4 | M3 step 4 |
+| 44 | Keep the API to one copy | Each copy counts requests on its own, so with three copies a key could make 180 requests a minute, not 60. Render's free plan can't run more than one (its form says so). Look at it again if the plan ever changes | M4 step 3 | M3 step 4 |
 | 45 | Delete old images from GitHub's registry, keeping the last few, if its storage terms make it necessary | Each deployment stores a new image. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 4 | M4 step 1 |
 | 46 | Protect the monthly data allowances: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward Neon's 5 GB a month, and everything it sends counts toward Render's 5 GB. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use either up in about a day, and that service would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
 | 47 | Get the API's logs into BigQuery | Project 4 queries them there. Cloud Run's logs could have gone there directly; Render keeps them in its own log view, so they need a way out. Which one is decided then, since Render's options may change | Project 4 | M4 step 1 |

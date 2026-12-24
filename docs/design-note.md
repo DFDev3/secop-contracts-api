@@ -742,6 +742,7 @@ holds. *Trade-offs:*
 - **5 GB sent a month.** Past it, without a card, Render suspends the service until the next month:
   the same risk as Neon's allowance (plan item 46).
 - **Render may restart a free service at any time,** and may ask for a card to verify the account.
+- **A short interruption on each deployment.** Replacing the old copy without a gap is for paid plans.
 - **Log storage and Project 4.** Cloud Run's logs could flow into BigQuery directly. With Render,
   getting them there is a question for Project 4 (plan item 47).
 
@@ -751,14 +752,11 @@ Sources: [Render free plan](https://render.com/docs/free), [Render pricing](http
 [Back4app containers](https://www.back4app.com/pricing/container-as-a-service),
 [Hugging Face Docker Spaces](https://huggingface.co/docs/hub/spaces-overview).
 
-**Regions: the database next to the API.** Neon runs only on Amazon's cloud, and Render on its own, so
-the two are on different networks; in the same area, each query still travels a short distance.
-Render's pages don't say which regions its free plan offers. Virginia (Neon `aws-us-east-1`) is
-preferred, Ohio (`aws-us-east-2`) otherwise: both in the US East, where traffic from Colombia usually
-arrives through Miami. São Paulo was considered and isn't closer in practice. So Render's region is
-chosen first, and Neon's to match it: Neon's can't be changed later without a new project and a copy
-of the data. (Before the switch, the decision was Northern Virginia for both, with Cloud Run in
-`us-east4`.)
+**Regions (decided Dec 24, 2026): both in Virginia,** Render's "Virginia (US East)" and Neon's
+`aws-us-east-1`. Render's form offers Virginia on the free plan. The two are separate services, but in
+the same area each query travels a short distance. Traffic from Colombia usually reaches the US
+through Miami, so São Paulo wouldn't be closer in practice. Neither region can be changed later: it
+would take a new service, or a new Neon project and a copy of the data.
 
 ---
 
@@ -1180,8 +1178,8 @@ leaves out.
   In the cloud that default would start normally and answer 503 to everything, which is harder to
   understand.
 - **The port comes from `PORT`,** which the host sets.
-- **Told to stop, it finishes the open requests,** for up to 8 seconds. Cloud Run, the host first
-  planned, ends a container by force after 10; Render's wait is checked in milestone 4, step 3.
+- **Told to stop, it finishes the open requests,** for up to 8 seconds. Render ends it by force
+  after 30 ([Render deploys](https://render.com/docs/deploys)).
 - **It believes the header that says a request came over HTTPS.** The host receives HTTPS and passes
   the request on as HTTP. Without this, `/contracts/` redirected to an `http://` address, where some
   clients would have sent their key unencrypted. *Trade-off:* anyone who reaches the container without
