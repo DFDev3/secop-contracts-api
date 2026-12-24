@@ -12,7 +12,7 @@ from collections.abc import Mapping
 
 from sqlalchemy import Connection, text
 
-from app.db import engine
+from app.db import database_name, engine
 
 CHECKS = [  # (severity, what it counts, SQL)
     (
@@ -67,6 +67,7 @@ def run_checks(conn: Connection, slice_: Mapping) -> int:
 
 
 def main() -> None:
+    print(f"Database: {database_name()}")
     with engine.connect() as conn:
         slice_ = conn.execute(text(LOADED_SLICE)).mappings().first()
         if slice_ is None:

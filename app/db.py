@@ -48,6 +48,12 @@ engine = create_engine(
 )
 
 
+def database_name() -> str:
+    """Which database this process works on, without its password. Every command prints it first:
+    the same command works on the local database or the live one, and only the address differs."""
+    return f"{engine.url.host}/{engine.url.database}"
+
+
 def get_session() -> Iterator[Session]:
     """One database session per request: opened when the request needs it, closed when the
     response is done, even if the endpoint raised an error."""

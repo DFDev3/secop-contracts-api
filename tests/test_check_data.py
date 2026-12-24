@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select
 
+from app.db import database_name
 from app.models import Contract, Entity, Import
 from scripts import check_data, import_secop
 from tests.factories import a_contract, an_entity, an_import
@@ -35,7 +36,9 @@ def check(capsys):
         with pytest.raises(SystemExit) as end:
             check_data.main()
         found = {}
-        for line in capsys.readouterr().out.splitlines():
+        database, *results = capsys.readouterr().out.splitlines()
+        assert database == f"Database: {database_name()}"  # said first, before any result
+        for line in results:
             status, count, description = line.split(maxsplit=2)
             if status != "ok":
                 found[description] = (status, int(count))

@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 
 from app.auth import require_key
-from app.db import engine
+from app.db import database_name, engine
 from app.main import app
 from app.pagination import encode_cursor
 
@@ -136,6 +136,7 @@ def cases(v: dict) -> list[tuple[str, str, dict]]:
 
 
 def main() -> None:
+    print(f"Database: {database_name()}")
     sent: list[tuple[str, dict]] = []
 
     @event.listens_for(engine, "before_cursor_execute")

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import VISIBLE_CHARACTERS, hash_key, new_key
-from app.db import engine
+from app.db import database_name, engine
 from app.models import ApiKey
 from scripts.cleaning import COLOMBIA
 
@@ -67,7 +67,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Which database, without the password: a key made in the local one doesn't work in the cloud.
-    print(f"Database: {engine.url.host}/{engine.url.database}")
+    print(f"Database: {database_name()}")
     with Session(engine) as session:
         if args.command == "create":
             create(session, args.name)

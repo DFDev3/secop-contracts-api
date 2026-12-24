@@ -12,6 +12,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select
 
+from app.db import database_name
 from app.models import Contract, Entity, Import
 from scripts import import_secop
 from tests.factories import raw_row
@@ -235,3 +236,10 @@ def test_a_company_number_is_requested_but_never_a_persons(source):
     fields = source.requests[0].url.params["$select"]
     assert "case(tipodocproveedor = 'NIT', documento_proveedor) AS supplier_nit" in fields
     assert fields.count("documento_proveedor") == 1  # nowhere else
+
+
+def test_it_says_which_database_before_doing_anything(monkeypatch, capsys):
+    """Even a run that fails at once has said where it was going to load."""
+    with pytest.raises(FileNotFoundError):  # nothing was downloaded
+        run(monkeypatch, "--skip-download")
+    assert capsys.readouterr().out.splitlines()[0] == f"Database: {database_name()}"

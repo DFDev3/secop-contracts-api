@@ -21,7 +21,7 @@ from sqlalchemy import func, literal_column
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
-from app.db import engine
+from app.db import database_name, engine
 from app.models import Contract, Entity, Import
 from scripts.cleaning import Result, transform
 
@@ -240,6 +240,8 @@ def main() -> None:
     files.add_argument("--skip-download", action="store_true", help="load data/raw/ as it is")
     files.add_argument("--from-dir", type=Path, help="load this folder instead of downloading")
     args = parser.parse_args()
+
+    print(f"Database: {database_name()}")
 
     if not args.skip_download and not args.from_dir:
         total = download(args.department, args.date_from, args.date_to)

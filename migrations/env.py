@@ -4,6 +4,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import settings
+from app.db import database_name
 from app.models import Base
 
 # this is the Alembic Config object, which provides
@@ -59,6 +60,7 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    print(f"Database: {database_name()}")
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
