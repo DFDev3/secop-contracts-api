@@ -1,0 +1,85 @@
+# Deployment record
+
+Every setting chosen by hand to put the API online: enough to build it again from nothing. Later it
+is the specification for the Terraform experiment (plan item 29). The reasons are in the
+[design note](design-note.md) (D7, D8).
+
+**No secrets in here,** only their names and where each one is kept.
+
+Last updated: Dec 24, 2026. State: the accounts and an empty database exist; nothing is online yet.
+
+## The pieces
+
+| Piece | Where | State |
+|---|---|---|
+| Database | Neon, free plan, N. Virginia | ✅ Created Dec 24, 2026, empty. Loaded in milestone 4, step 2 |
+| API | Render, free plan, Virginia | Account ready; the service is created in step 3 |
+| Image | GitHub's registry (GHCR) | Published by CI from step 4 |
+
+## Neon
+
+Account: free plan, no card. The project was created with Neon's command-line tool:
+
+```
+neon projects create --name secop-contracts-api --region-id aws-us-east-1 --org-id <organization> --pg-version 17 --no-secrets
+```
+
+`--no-secrets` keeps the password out of the output.
+
+| Setting | Value | Chosen or default | Can it change later? |
+|---|---|---|---|
+| Name | `secop-contracts-api` | Chosen | Yes |
+| PostgreSQL | 17 | Chosen; the default is 18 | **No** |
+| Region | `aws-us-east-1` (N. Virginia) | Chosen | **No** |
+| Branch | `main` | Default | |
+| Database | `neondb` | Default | |
+| Role | `neondb_owner`, which owns the database | Default | |
+| Compute size | 0.25 CU, fixed | Default | Yes |
+| Stops when idle | After 5 minutes | Fixed on the free plan | No |
+| History for restoring | 6 hours | Default | |
+| Address used | The direct one, without `-pooler` (D9) | Chosen | Yes |
+
+## Render
+
+Account: Hobby workspace, free. No card was asked for when signing up.
+
+The service doesn't exist yet. These values are decided, and get confirmed when it is created:
+
+| Setting | Value | Why |
+|---|---|---|
+| Type | Web service, from our Docker image | The image CI checks is the one that runs (D8) |
+| Name | `secop-contracts-api` | |
+| Region | Virginia (US East) | Next to the database. **Can't be changed later** |
+| Plan | Free: 0.1 CPU, 512 MB, one copy | D7 |
+| Health check | `/health` | It never touches the database, so checking it doesn't keep Neon awake |
+| Environment variable | `DATABASE_URL` | The only one the API needs |
+| Port | Nothing to set | Render says which one in `PORT`, and `start.sh` reads it |
+| Time to stop | 30 seconds, the default | The API needs up to 8 |
+
+## Secrets
+
+| Secret | What it opens | Where it is kept |
+|---|---|---|
+| The live database's address, with its password | Everything in the live database | `.env.neon` on the development machine, ignored by Git. From step 3, also Render's environment variables |
+| API keys | The API, 60 requests a minute each | Nowhere: shown once when created. The database keeps only a hash |
+| Render's deploy hook | Starting a deployment | From step 4, a GitHub secret |
+
+`.env` holds the **local** database's address, and must never hold the live one. A command uses the
+live database only when it is told to.
+
+If the database's address is ever exposed: reset the role's password in Neon's console, then update
+`.env.neon` and Render.
+
+## On the development machine
+
+- Neon's command-line tool (`npm i -g neon`), signed in. It can create and delete projects;
+  `neon profile remove DEFAULT` signs it out.
+- `.neon` says which project the tool works on. `.mcp.json` connects Claude to that project,
+  read-only. Neither holds a password, and Git ignores both.
+
+## Not used, can be deleted
+
+- **A second Neon project with the same name, on PostgreSQL 18:** made by Neon's guided setup before
+  the version could be chosen. Check the ID before deleting: the one in use is in `.neon`.
+- **The Google Cloud project `secop-contracts-api`:** from before the switch to Render. No billing
+  account, nothing in it.

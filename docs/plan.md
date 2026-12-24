@@ -12,10 +12,10 @@ Last updated: Dec 24, 2026.
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
 | 3 | Tests, CI, authentication and Docker | ✅ Done (Dec 20, 2026) |
-| 4 | Deployment | Not started |
+| 4 | Deployment | 🚧 Step 1 of 6 done |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 4, step 1 (accounts and limits).
+**Next:** milestone 4, step 2 (the database on Neon).
 
 ## How the work is organized
 
@@ -263,7 +263,7 @@ card even for its free tier, so it was dropped before anything was deployed.
 
 | Step | Content | Deferred items | State |
 |---|---|---|---|
-| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; `docs/deployment.md`, a record of every setting | 14, 29 | 🚧 Limits checked, Render account and Neon project ready |
+| 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; [`docs/deployment.md`](deployment.md), a record of every setting | 14, 29 | ✅ Dec 24, 2026 |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key | 39 (database part) | |
 | 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
@@ -313,7 +313,7 @@ list and into the step that built it.
 | 4 | Revisit the 10-second connection timeout | The value is an estimate. Too short turns a slow wake-up into a false 503; too long keeps clients waiting | M4, once the cold start is measured | M2 step 1 |
 | 27 | Raw pages saved as one JSON row per line (`.jsonl`) | BigQuery can't load a JSON array, so Project 2 needs this if it reuses this extractor | Before Project 2 | Roadmap |
 | 28 | The local database image with pgvector (`pgvector/pgvector:pg17`, the same PostgreSQL) | Project 4 needs it for embeddings. Moved from M3: nothing uses it yet, CI and local development already match on `postgres:17`, and changing the image may mean reloading the sample | Project 4 | Roadmap |
-| 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment | M4 (D8) | Roadmap |
+| 29 | Record every manual cloud setting while deploying | It becomes the specification for the Terraform experiment. Started in [`deployment.md`](deployment.md); each step of M4 adds its settings | M4, until its last step | Roadmap |
 | 30 | A deterministic tie-breaker for two copies of a contract with the same last-updated date | The current rule ("the copy seen last wins", `is_newer` and `newest_wins` in the import) depends on the order rows arrive in, which dbt and Spark don't have | Settled in Project 2; adopted here if it differs | Roadmap |
 | 31 | Sign the cursor (HMAC with a secret key) and add a fingerprint of the filters, so a damaged, forged or reused cursor answers 422 | Today a cursor is only a position: any cursor still returns correct public data, just starting elsewhere, so protecting it isn't worth a secret key. That stops being true if the API ever serves private data or per-user results | Only if the API gains private data or logins | M2, step 4 |
 | 33 | The import refuses to load a slice different from the last recorded import, unless told to clear the tables first | An import adds and updates but never deletes, so loading another slice into the same database would leave the old contracts, and `scope` would describe only the newer slice. Today the sample is fixed and `check_data` fails on contracts outside the slice; this would make the mistake impossible rather than documented. The tiny sample in `tests/sample/` is one more set of files that could be loaded by mistake | Not placed yet: only if the API ever loads another slice | M2 step 5 |
@@ -332,7 +332,6 @@ Commitments the design note makes about later work, collected here so they aren'
 | # | Item | Planned for | Design note |
 |---|---|---|---|
 | 13 | README mentions the slow first request after an idle period | M4 | D7 |
-| 14 | Re-check every free-tier limit before creating an account | M4 | D7, free-tier facts |
 | 15 | Architecture diagram | Not placed yet | D1, structure |
 | 16 | Scale note: sync versus async, files by feature, `COPY` for bulk loads, and an index on `value` (measured in M2 step 7 and not added on the sample: it only helps a search by amount alone that matches few contracts), and a frozen database whose network still answers, which no time limit covers (M2 step 8) | Not placed yet | D1, D2, D3, D9 |
 

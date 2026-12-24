@@ -8,7 +8,7 @@ Every decision so far, D1 to D13, is made. D8 will grow with the deployment (mil
 built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
 decisions and their trade-offs.
 
-Last updated: Dec 20, 2026, at the end of milestone 3, which added D5 (API keys), D6 (tests) and D8
+Last updated: Dec 24, 2026 (hosting, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
 (CI and the Docker image). Earlier, an outside review of D1–D4 and D7 (Nov 11, 2026) changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -1207,7 +1207,7 @@ away: publishing it belongs to milestone 4.
 
 ## Free-tier facts (checked Dec 20, 2026)
 
-Checked again on the official pages before creating any account (plan item 14). Free plans change:
+Checked again on the official pages before creating any account. Free plans change:
 check again before relying on a number. None of the Google pages shows a date; Neon's do.
 
 **Render, free plan.** Read on its pages the same day; they show no date. Details in D7.
@@ -1242,7 +1242,7 @@ Sources: [Cloud Run pricing](https://cloud.google.com/run/pricing),
 | Limit | Free | When it's reached |
 |---|---|---|
 | Storage | 1 GB per project, 20 GB per account (ours: 88 MB) | Writes fail; reads still work |
-| Compute | 100 CU-hours per project. A CU-hour is one hour of a 1-CU compute; a smaller one uses less | The database is **suspended until the next month** |
+| Compute | 100 CU-hours per project. A CU-hour is one hour of a 1-CU compute; a smaller one uses less: ours, at 0.25 CPU, can run 400 hours, about 17 days without a pause | The database is **suspended until the next month** |
 | Data sent out | 5 GB per project. Everything the API reads from Neon counts, since it crosses the internet | Suspended until the next month |
 | Scale to zero | After 5 minutes idle; can't be turned off | |
 | PostgreSQL | 14 to 19; new projects default to 18. We choose 17, like local and CI | The version and the region can't be changed later: only a new project and a copy |

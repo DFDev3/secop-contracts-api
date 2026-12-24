@@ -15,7 +15,7 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
 is logged as JSON. Milestone 3 added automated tests, CI, API
-keys and a Docker image of the API. Next is milestone 4: putting it online.
+keys and a Docker image of the API. Milestone 4, putting it online, is under way.
 The [plan](docs/plan.md) has the details.
 
 ## What it does
@@ -95,6 +95,7 @@ Python 3.13 · FastAPI · SQLAlchemy · Alembic · PostgreSQL · Docker · GitHu
 
 - [Design note](docs/design-note.md): every design decision, the alternatives, and the trade-offs
 - [Plan](docs/plan.md): what is built, what comes next, and what is deferred
+- [Deployment record](docs/deployment.md): every setting chosen by hand to put it online
 - [Cleaning rules](docs/cleaning/README.md): how raw SECOP values become clean ones, by example
 
 ## Data source and license
