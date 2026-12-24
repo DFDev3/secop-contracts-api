@@ -241,7 +241,7 @@ def main() -> None:
     files.add_argument("--from-dir", type=Path, help="load this folder instead of downloading")
     args = parser.parse_args()
 
-    print(f"Database: {database_name()}")
+    print(f"Database: {database_name()}", flush=True)
 
     if not args.skip_download and not args.from_dir:
         total = download(args.department, args.date_from, args.date_to)

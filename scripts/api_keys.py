@@ -67,7 +67,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Which database, without the password: a key made in the local one doesn't work in the cloud.
-    print(f"Database: {database_name()}")
+    print(f"Database: {database_name()}", flush=True)
     with Session(engine) as session:
         if args.command == "create":
             create(session, args.name)

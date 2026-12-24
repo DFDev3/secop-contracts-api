@@ -50,7 +50,8 @@ engine = create_engine(
 
 def database_name() -> str:
     """Which database this process works on, without its password. Every command prints it first:
-    the same command works on the local database or the live one, and only the address differs."""
+    the same command works on the local database or the live one, and only the address differs.
+    Print it with flush=True: outside a terminal, Python would hold it back until the end."""
     return f"{engine.url.host}/{engine.url.database}"
 
 

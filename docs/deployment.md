@@ -6,13 +6,14 @@ is the specification for the Terraform experiment (plan item 29). The reasons ar
 
 **No secrets in here,** only their names and where each one is kept.
 
-Last updated: Dec 24, 2026. State: the accounts and an empty database exist; nothing is online yet.
+Last updated: Dec 24, 2026. State: the accounts and the database exist; its tables are
+created and empty. Nothing is online yet.
 
 ## The pieces
 
 | Piece | Where | State |
 |---|---|---|
-| Database | Neon, free plan, N. Virginia | ✅ Created Dec 24, 2026, empty. Loaded in milestone 4, step 2 |
+| Database | Neon, free plan, N. Virginia | ✅ Created Dec 24, 2026, with its tables. Loaded in milestone 4, step 2 |
 | API | Render, free plan, Virginia | Account ready; the service is created in step 3 |
 | Image | GitHub's registry (GHCR) | Published by CI from step 4 |
 
@@ -33,11 +34,22 @@ neon projects create --name secop-contracts-api --region-id aws-us-east-1 --org-
 | Region | `aws-us-east-1` (N. Virginia) | Chosen | **No** |
 | Branch | `main` | Default | |
 | Database | `neondb` | Default | |
+| Text sorting | `C.UTF-8`: capitals before lowercase, accents last. The local database uses `en_US.utf8` | Default | Only in a new database |
 | Role | `neondb_owner`, which owns the database | Default | |
 | Compute size | 0.25 CU, fixed | Default | Yes |
 | Stops when idle | After 5 minutes | Fixed on the free plan | No |
 | History for restoring | 6 hours | Default | |
 | Address used | The direct one, without `-pooler` (D9) | Chosen | Yes |
+
+**Commands on the live database.** The address is given to one command at a time. Without the option,
+every command uses the local database; either way, the first thing it prints is which one.
+
+```
+uv run --env-file .env.neon alembic upgrade head     # create or update the tables
+```
+
+**Text sorting** only decides ties in the API (two contracts signed at the same moment, two contract
+types with the same total), and the sample has none, so both databases answer in the same order.
 
 ## Render
 

@@ -136,7 +136,7 @@ def cases(v: dict) -> list[tuple[str, str, dict]]:
 
 
 def main() -> None:
-    print(f"Database: {database_name()}")
+    print(f"Database: {database_name()}", flush=True)
     sent: list[tuple[str, dict]] = []
 
     @event.listens_for(engine, "before_cursor_execute")

@@ -67,7 +67,7 @@ def run_checks(conn: Connection, slice_: Mapping) -> int:
 
 
 def main() -> None:
-    print(f"Database: {database_name()}")
+    print(f"Database: {database_name()}", flush=True)
     with engine.connect() as conn:
         slice_ = conn.execute(text(LOADED_SLICE)).mappings().first()
         if slice_ is None:
