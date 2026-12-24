@@ -723,6 +723,13 @@ than moving the local database and CI to 18.
 Git ignores both. Neon's own setup command writes the live address into `.env`, where a command meant
 for the local data would change the live data, so that step was skipped.
 
+**The API connects as a user that can only read** (`scripts/api_user.py`, Dec 24, 2026). Neon creates
+one user, the owner, and users made in its console can write to every table too. The API only reads,
+so it gets its own, made with SQL: a flaw in the API, or its address leaked from the host, can't
+change the data. A test calls every endpoint as this user, so an endpoint that starts writing fails
+there and not online. *Trade-offs:* a second password to keep, and the user can read every table,
+future ones included. If one must stay private, it needs a rule of its own.
+
 ### The API: Render, free plan (switched Dec 20, 2026)
 
 **Choice: Render's free web service, running our Docker image.** The plan was Google Cloud Run. It

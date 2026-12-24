@@ -264,7 +264,7 @@ card even for its free tier, so it was dropped before anything was deployed.
 | Step | Content | Deferred items | State |
 |---|---|---|---|
 | 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; [`docs/deployment.md`](deployment.md), a record of every setting | 14, 29 | ✅ Dec 24, 2026 |
-| 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key, a read-only user for the API | 39 (database part), 48 | |
+| 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key, a read-only user for the API | 39 (database part), 48 | 🚧 Tables, data and the API's user (48) done |
 | 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
 | 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting the monthly data allowances of Neon and Render | 4, 13, 42, 46 | |
@@ -324,7 +324,6 @@ list and into the step that built it.
 | 45 | Delete old images from GitHub's registry, keeping the last few, if its storage terms make it necessary | Each deployment stores a new image. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 4 | M4 step 1 |
 | 46 | Protect the monthly data allowances: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward Neon's 5 GB a month, and everything it sends counts toward Render's 5 GB. A full page of 100 contracts is about 50 KB (an estimate), so one key at 60 requests a minute could use either up in about a day, and that service would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
 | 47 | Get the API's logs into BigQuery | Project 4 queries them there. Cloud Run's logs could have gone there directly; Render keeps them in its own log view, so they need a way out. Which one is decided then, since Render's options may change | Project 4 | M4 step 1 |
-| 48 | Give the API its own database user, which can only read | Neon creates one user, which owns everything, so the API would connect with permission to delete the data, and it only ever reads. With its own user, a flaw in the API or a leaked address couldn't change anything. The price: a second password to keep, and new tables need read permission for that user | M4 step 2 | M4 step 1 |
 
 ### Already promised in the design note
 

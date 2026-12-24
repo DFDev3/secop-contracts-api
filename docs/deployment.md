@@ -35,7 +35,8 @@ neon projects create --name secop-contracts-api --region-id aws-us-east-1 --org-
 | Branch | `main` | Default | |
 | Database | `neondb` | Default | |
 | Text sorting | `C.UTF-8`: capitals before lowercase, accents last. The local database uses `en_US.utf8` | Default | Only in a new database |
-| Role | `neondb_owner`, which owns the database | Default | |
+| Owner | `neondb_owner`, which can change everything. For the commands run by hand | Default | |
+| The API's user | `secop_api`, which can only read. Made with SQL: users made in Neon's console can write to every table | Chosen | Yes |
 | Compute size | 0.25 CU, fixed | Default | Yes |
 | Stops when idle | After 5 minutes | Fixed on the free plan | No |
 | History for restoring | 6 hours | Default | |
@@ -48,6 +49,7 @@ every command uses the local database; either way, the first thing it prints is 
 uv run --env-file .env.neon alembic upgrade head                      # create or update the tables
 uv run --env-file .env.neon python -m scripts.import_secop --skip-download  # load data/raw/
 uv run --env-file .env.neon python -m scripts.check_data                    # check what was loaded
+uv run --env-file .env.neon python -m scripts.api_user .env.neon-api        # the API's user, or a new password for it
 ```
 
 **What is loaded:** the files downloaded from datos.gov.co on Dec 19, 2026: 50,724 contracts from 81
@@ -71,7 +73,7 @@ The service doesn't exist yet. These values are decided, and get confirmed when 
 | Region | Virginia (US East) | Next to the database. **Can't be changed later** |
 | Plan | Free: 0.1 CPU, 512 MB, one copy | D7 |
 | Health check | `/health` | It never touches the database, so checking it doesn't keep Neon awake |
-| Environment variable | `DATABASE_URL` | The only one the API needs |
+| Environment variable | `DATABASE_URL`, the address in `.env.neon-api` | The only one the API needs, as the user that can only read |
 | Port | Nothing to set | Render says which one in `PORT`, and `start.sh` reads it |
 | Time to stop | 30 seconds, the default | The API needs up to 8 |
 
@@ -79,15 +81,17 @@ The service doesn't exist yet. These values are decided, and get confirmed when 
 
 | Secret | What it opens | Where it is kept |
 |---|---|---|
-| The live database's address, with its password | Everything in the live database | `.env.neon` on the development machine, ignored by Git. From step 3, also Render's environment variables |
+| The owner's address, with its password | Everything in the live database | `.env.neon` on the development machine, ignored by Git. **Never on Render** |
+| The API's address, with its password | Reading the live database | `.env.neon-api` on the development machine, ignored by Git. From step 3, also Render's environment variables |
 | API keys | The API, 60 requests a minute each | Nowhere: shown once when created. The database keeps only a hash |
 | Render's deploy hook | Starting a deployment | From step 4, a GitHub secret |
 
 `.env` holds the **local** database's address, and must never hold the live one. A command uses the
 live database only when it is told to.
 
-If the database's address is ever exposed: reset the role's password in Neon's console, then update
-`.env.neon` and Render.
+If an address is ever exposed, change its password. The API's: run `scripts.api_user` again and update
+Render. The owner's: reset it in Neon's console and update `.env.neon`. Anyone who can open the Neon
+project can also see both passwords there.
 
 ## On the development machine
 
