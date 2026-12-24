@@ -1241,7 +1241,7 @@ Sources: [Cloud Run pricing](https://cloud.google.com/run/pricing),
 
 | Limit | Free | When it's reached |
 |---|---|---|
-| Storage | 1 GB per project, 20 GB per account (ours: 88 MB) | Writes fail; reads still work |
+| Storage | 1 GB per project, 20 GB per account (ours: 58 MB, just loaded) | Writes fail; reads still work |
 | Compute | 100 CU-hours per project. A CU-hour is one hour of a 1-CU compute; a smaller one uses less: ours, at 0.25 CPU, can run 400 hours, about 17 days without a pause | The database is **suspended until the next month** |
 | Data sent out | 5 GB per project. Everything the API reads from Neon counts, since it crosses the internet | Suspended until the next month |
 | Scale to zero | After 5 minutes idle; can't be turned off | |

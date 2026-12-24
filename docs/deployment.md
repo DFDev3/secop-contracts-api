@@ -6,14 +6,14 @@ is the specification for the Terraform experiment (plan item 29). The reasons ar
 
 **No secrets in here,** only their names and where each one is kept.
 
-Last updated: Dec 24, 2026. State: the accounts and the database exist; its tables are
-created and empty. Nothing is online yet.
+Last updated: Dec 24, 2026. State: the accounts exist and the database is loaded.
+Nothing is online yet.
 
 ## The pieces
 
 | Piece | Where | State |
 |---|---|---|
-| Database | Neon, free plan, N. Virginia | ✅ Created Dec 24, 2026, with its tables. Loaded in milestone 4, step 2 |
+| Database | Neon, free plan, N. Virginia | ✅ Created and loaded Dec 24, 2026 |
 | API | Render, free plan, Virginia | Account ready; the service is created in step 3 |
 | Image | GitHub's registry (GHCR) | Published by CI from step 4 |
 
@@ -45,8 +45,15 @@ neon projects create --name secop-contracts-api --region-id aws-us-east-1 --org-
 every command uses the local database; either way, the first thing it prints is which one.
 
 ```
-uv run --env-file .env.neon alembic upgrade head     # create or update the tables
+uv run --env-file .env.neon alembic upgrade head                      # create or update the tables
+uv run --env-file .env.neon python -m scripts.import_secop --skip-download  # load data/raw/
+uv run --env-file .env.neon python -m scripts.check_data                    # check what was loaded
 ```
+
+**What is loaded:** the files downloaded from datos.gov.co on Dec 19, 2026: 50,724 contracts from 81
+entities. The load took a minute and a half. Every column of every row was then compared with the
+files, with no difference. It takes 58 MB of the free 1 GB. Loading again leaves old copies of the rows
+behind until PostgreSQL reuses the space: the local database, loaded more than 20 times, takes 192 MB.
 
 **Text sorting** only decides ties in the API (two contracts signed at the same moment, two contract
 types with the same total), and the sample has none, so both databases answer in the same order.
