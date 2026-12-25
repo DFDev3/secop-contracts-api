@@ -8,7 +8,7 @@ Every decision so far, D1 to D13, is made. D8 will grow with the deployment (mil
 built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
 decisions and their trade-offs.
 
-Last updated: Dec 24, 2026 (hosting, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
+Last updated: Dec 25, 2026 (hosting and the live database, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
 (CI and the Docker image). Earlier, an outside review of D1–D4 and D7 (Nov 11, 2026) changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -708,10 +708,11 @@ local load). It's also plain PostgreSQL, so moving off Neon later means changing
 **Trade-off:** the first request after an idle period is slower while the compute wakes up. Neon
 says resuming takes
 [a few hundred milliseconds](https://neon.com/faqs/best-free-low-cost-managed-postgres-services).
+Measured from Colombia on Dec 25, 2026, once: 2.1 s for the first query, with the connection included.
 On top of that, the API's host may have to start its container (its own *cold start*): on Render's
 free plan, after 15 minutes without traffic, that takes about a minute (see below). So the first
 request after a quiet period is much slower than the rest. For a demo API that's acceptable, and the
-README will mention it. We'll measure it in milestone 4. 100 CU-hours a month is far more than
+README will mention it. The whole of it is measured in milestone 4, step 5. 100 CU-hours a month is far more than
 a demo needs.
 
 **Local development** uses PostgreSQL in Docker (`docker-compose.yml`), on the same major version as
@@ -721,7 +722,10 @@ than moving the local database and CI to 18.
 
 **Two addresses, two files:** `.env` keeps the local database's address and `.env.neon` the live one;
 Git ignores both. Neon's own setup command writes the live address into `.env`, where a command meant
-for the local data would change the live data, so that step was skipped.
+for the local data would change the live data, so that step was skipped. The live address is given to
+one command at a time (`uv run --env-file .env.neon ...`), and every command prints which database it
+works on before doing anything. *Alternative:* a setting that switches between the two; it's easy to
+forget which way it was left.
 
 **The API connects as a user that can only read** (`scripts/api_user.py`, Dec 24, 2026). Neon creates
 one user, the owner, and users made in its console can write to every table too. The API only reads,

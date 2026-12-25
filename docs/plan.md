@@ -3,7 +3,7 @@
 What is built, what comes next, and what has been deliberately left for later. The reasons behind
 each decision are in the [design note](design-note.md); this document only tracks the work.
 
-Last updated: Dec 24, 2026.
+Last updated: Dec 25, 2026.
 
 ## Where things stand
 
@@ -12,10 +12,10 @@ Last updated: Dec 24, 2026.
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
 | 3 | Tests, CI, authentication and Docker | ✅ Done (Dec 20, 2026) |
-| 4 | Deployment | 🚧 Step 1 of 6 done |
+| 4 | Deployment | 🚧 Steps 1 and 2 of 6 done |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 4, step 2 (the database on Neon).
+**Next:** milestone 4, step 3 (the first deployment, by hand).
 
 ## How the work is organized
 
@@ -264,10 +264,10 @@ card even for its free tier, so it was dropped before anything was deployed.
 | Step | Content | Deferred items | State |
 |---|---|---|---|
 | 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; [`docs/deployment.md`](deployment.md), a record of every setting | 14, 29 | ✅ Dec 24, 2026 |
-| 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a key, a read-only user for the API | 39 (database part), 48 | 🚧 Tables, data and the API's user (48) done; the API checked on it (39) |
-| 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; `scripts/check_api.py` against the real address | 39, 43, 44 | |
+| 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a read-only user for the API, and the API's image checked on it | 39 (database part), 48 | ✅ Dec 25, 2026 |
+| 3 | The first deployment, by hand: the Render web service from our image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; the first real key; `scripts/check_api.py` against the real address, waiting longer than its 30 seconds, since Render takes about a minute to start | 39, 43, 44 | |
 | 4 | Deploying from CI: once the three jobs pass on `main`, CI publishes the image to GitHub's registry, asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
-| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting the monthly data allowances of Neon and Render | 4, 13, 42, 46 | |
+| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting the monthly data allowances of Neon and Render | 4, 13, 42, 46, 49 | |
 | 6 | Design note (D7, D8), this plan, README with the live address | | |
 
 **Why this order.** The limits are checked before any account exists. The database comes before
@@ -324,6 +324,7 @@ list and into the step that built it.
 | 45 | Delete old images from GitHub's registry, keeping the last few, if its storage terms make it necessary | Each deployment stores a new image. The price: an old version can't be taken from the registry, only rebuilt from its commit | M4 step 4 | M4 step 1 |
 | 46 | Protect the monthly data allowances: a daily quota per key, or a lower limit for the public key | Everything the API reads from Neon counts toward Neon's 5 GB a month, and everything it sends counts toward Render's 5 GB. A full page of 100 contracts is about 120 KB (measured Dec 25, 2026), so one key at 60 requests a minute could use up Render's in about half a day, and that service would stop until the next month. The price: a second counter, which also starts again when the server restarts. Measure real sizes first | M4 step 5, before the demo page's public key | M4 step 1 |
 | 47 | Get the API's logs into BigQuery | Project 4 queries them there. Cloud Run's logs could have gone there directly; Render keeps them in its own log view, so they need a way out. Which one is decided then, since Render's options may change | Project 4 | M4 step 1 |
+| 49 | Compress the API's answers (gzip), when the client accepts it | A page of 100 contracts goes from 122 KB to 15 KB (measured), so Render's 5 GB a month last about eight times longer. The price: some of Render's 0.1 CPU for each answer. It changes nothing in what the API reads from Neon, so item 46 is still needed | M4 step 5 | M4 step 2 |
 
 ### Already promised in the design note
 
