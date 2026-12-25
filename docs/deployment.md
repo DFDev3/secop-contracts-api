@@ -57,6 +57,18 @@ entities. The load took a minute and a half. Every column of every row was then 
 files, with no difference. It takes 58 MB of the free 1 GB. Loading again leaves old copies of the rows
 behind until PostgreSQL reuses the space: the local database, loaded more than 20 times, takes 192 MB.
 
+**Checked on Dec 25, 2026,** with the API's image running on the development machine, in Colombia, on
+this database and as `secop_api`:
+
+| What | Result |
+|---|---|
+| `scripts/check_api.py` | All six checks pass |
+| The same requests on the local database | The same answers |
+| First query with Neon asleep | 2.1 s (measured once), and 0.25 to 0.75 s for the next ones |
+| A page of 20 contracts, or a summary | 0.4 to 0.5 s, nearly all of it the trip to Virginia: the queries take up to 45 ms |
+| A query that runs too long | Stopped at 5.1 s, so the limit works through the direct address |
+| How the queries read the tables | Like the local database: the same kinds of indexes, nothing slow |
+
 **Text sorting** only decides ties in the API (two contracts signed at the same moment, two contract
 types with the same total), and the sample has none, so both databases answer in the same order.
 
