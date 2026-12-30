@@ -6,7 +6,7 @@ is the specification for the Terraform experiment (plan item 29). The reasons ar
 
 **No secrets in here,** only their names and where each one is kept.
 
-Last updated: Dec 24, 2026. State: the accounts exist and the database is loaded.
+Last updated: Dec 30, 2026. State: the accounts exist and the database is loaded.
 Nothing is online yet.
 
 ## The pieces
@@ -15,7 +15,7 @@ Nothing is online yet.
 |---|---|---|
 | Database | Neon, free plan, N. Virginia | ✅ Created and loaded Dec 24, 2026 |
 | API | Render, free plan, Virginia | Account ready; the service is created in step 3 |
-| Image | GitHub's registry (GHCR) | Published by CI from step 4 |
+| Image | GitHub's registry: `ghcr.io/dfdev3/secop-contracts-api`, one per commit | ✅ Published by CI since Dec 30, 2026 |
 
 ## Neon
 

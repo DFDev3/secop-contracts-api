@@ -8,7 +8,7 @@ Every decision so far, D1 to D13, is made. D8 will grow with the deployment (mil
 built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
 decisions and their trade-offs.
 
-Last updated: Dec 25, 2026 (hosting and the live database, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
+Last updated: Dec 30, 2026 (publishing the image, D8; hosting and the live database, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
 (CI and the Docker image). Earlier, an outside review of D1–D4 and D7 (Nov 11, 2026) changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -1124,9 +1124,24 @@ once (`apply_filters`) and the 404 check once (`entity_must_exist`), in `app/rou
 The first deployment is still made by hand (milestone 4, step 3), so each setting is understood
 before CI repeats it.
 
+**Publishing the image (Dec 30, 2026).** The fourth job sends it to GitHub's registry,
+`ghcr.io/dfdev3/secop-contracts-api`.
+
+- **The image that was checked is the one published.** The job that checks it saves it, and this one
+  uploads that file. Building it again could give a different one. *Trade-off:* about 70 MB passed
+  from one job to the other.
+- **Its name is its commit,** and is never reused, so it says exactly which code is running. A name
+  like `latest` moves with each version. *Trade-off:* every push to `main` leaves an image, even one
+  that only changes the docs (plan item 45).
+- **No password of ours:** GitHub gives the job a token that ends with it. Only this job can write to
+  the registry. *Alternative:* publishing from our machine needs a long-lived personal token.
+- **The image is public,** so Render downloads it without a password. It holds the API's code, already
+  public, and no secrets.
+
 ### CI (milestone 3, step 3, Dec 19, 2026)
 
-**Choice: GitHub Actions, on every push, in three jobs that run at the same time**
+**Choice: GitHub Actions, on every push, in three jobs that run at the same time,** and since
+milestone 4 a fourth that publishes the image (above)
 ([.github/workflows/ci.yml](../.github/workflows/ci.yml)). They take about 10, 30 and 40 seconds.
 
 | Job | What it runs |
@@ -1153,7 +1168,7 @@ The real data is checked by the same command after each real import.
   failed.
 - **Actions are pinned to an exact commit,** since a version tag can be moved to other code.
   *Trade-off:* they don't update themselves.
-- **The job can only read the code,** and needs no secrets: its database disappears with it.
+- **The three jobs can only read the code,** and need no secrets: their database disappears with them.
 - **`uv.lock` has to match `pyproject.toml`,** or the run fails instead of installing other versions.
 - **It reports, it doesn't block.** A failing push to `main` gets a ✗ but still goes in. Enough for
   one person; a team would require CI to pass before merging.
@@ -1211,8 +1226,8 @@ Docker Compose, loads the tiny sample, and checks that:
 - redirects stay on HTTPS;
 - it stops by itself, and doesn't start without a database address.
 
-Each check was seen to fail, by breaking the image in six ways on purpose. CI then throws the image
-away: publishing it belongs to milestone 4.
+Each check was seen to fail, by breaking the image in six ways on purpose. On `main`, CI then
+publishes that same image (above).
 
 ---
 
