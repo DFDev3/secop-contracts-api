@@ -1,4 +1,5 @@
-"""Logs: one JSON object per line on stdout, one line per request (D9).
+"""Logs: one JSON object per line on stdout, one line per request (D9), except health checks
+that went well.
 
 The host (Render) collects whatever the process writes to stdout. When a line is JSON, log services
 such as Google's Cloud Logging read `severity`, `message` and `time` from it and keep the other
@@ -27,6 +28,10 @@ logger = logging.getLogger("app.requests")
 # The ID of the request being answered. A context variable has a separate value for each request,
 # even when many run at once, so any log line can carry the ID without it being passed around.
 request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+# The host asks this every few seconds. Each "yes" would be a line that says nothing, and thousands
+# a day would bury the real requests.
+HEALTH_CHECK = "/health"
 
 # A URL is written by the client: don't let a huge one become a huge log line.
 MAX_TEXT = 500
@@ -73,7 +78,8 @@ def set_up_logging() -> None:
 
 
 class RequestLog:
-    """Middleware: wraps every request, gives it an ID, and logs one line when it ends.
+    """Middleware: wraps every request, gives it an ID, and logs one line when it ends, unless it
+    was a health check that went well.
 
     The ID is always ours, never taken from the client, and goes back in `X-Request-ID`. Someone
     reporting a problem can quote it, and it finds the matching lines here.
@@ -107,7 +113,8 @@ class RequestLog:
             status = 500
             raise
         finally:
-            self.log(scope, status, time.perf_counter() - started)
+            if not (scope["path"] == HEALTH_CHECK and status == 200):
+                self.log(scope, status, time.perf_counter() - started)
 
     def log(self, scope: Scope, status: int | None, seconds: float) -> None:
         method, path = scope["method"], scope["path"][:MAX_TEXT]

@@ -269,18 +269,35 @@ def test_a_request_writes_one_line(api, logs):
 
 def test_headers_and_addresses_are_not_logged(api, logs):
     """API keys travel in a header (D5), and an IP address is personal data."""
-    api.get("/health", headers={"X-API-Key": SECRET, "X-Forwarded-For": "203.0.113.7"})
+    api.get("/health/ready", headers={"X-API-Key": SECRET, "X-Forwarded-For": "203.0.113.7"})
     out = logs.text()
-    assert '"path": "/health"' in out
+    assert '"path": "/health/ready"' in out
     assert SECRET not in out
     assert "203.0.113.7" not in out
     assert "testclient" not in out  # the address the test client says it calls from
 
 
+def test_a_health_check_that_went_well_is_not_logged(api, logs):
+    response = api.get("/health")
+    assert response.status_code == 200
+    assert response.headers["x-request-id"]
+    assert logs.read() == []
+
+
+def test_a_health_check_that_failed_is_logged(api, logs, monkeypatch):
+    def broken(**_):
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr("app.routers.health.Health", broken)
+    assert api.get("/health").status_code == 500
+    (line,) = logs.read()
+    assert (line["path"], line["status"], line["severity"]) == ("/health", 500, "ERROR")
+
+
 def test_the_log_says_whose_request_it_was(api, logs):
     api.get("/contracts")
     api.get("/contracts", headers={"X-API-Key": "secop_wrong"})
-    api.get("/health")
+    api.get("/health/ready")
     assert [(line["status"], line["key_id"]) for line in logs.read()] == [
         (200, 1),
         (401, None),
@@ -304,7 +321,7 @@ def test_a_key_in_the_url_never_reaches_the_log(api, logs, key):
 
 
 def test_a_client_cannot_choose_its_request_id(api, logs):
-    response = api.get("/health", headers={"X-Request-ID": "mine"})
+    response = api.get("/health/ready", headers={"X-Request-ID": "mine"})
     assert response.headers.get_list("x-request-id") == [logs.read()[0]["request_id"]]
     assert response.headers["x-request-id"] != "mine"
 

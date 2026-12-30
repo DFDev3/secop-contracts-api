@@ -17,8 +17,9 @@ from collections.abc import Callable
 
 import httpx
 
-# A container needs a moment to start, and a suspended cloud database a few seconds to wake up.
-WAIT_SECONDS = 30
+# Render's free plan stops the API after 15 minutes without visits, and says it takes about a minute
+# to start again. Twice that, so a slow day isn't reported as a failure.
+WAIT_SECONDS = 120
 
 Check = tuple[str, Callable[[httpx.Response], bool], str, dict[str, str]]
 

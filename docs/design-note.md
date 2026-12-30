@@ -833,6 +833,10 @@ into a response, unknown URLs included, so the shape is written once. The genera
   number of the API key, never the key). **These names are a
   contract:** Project 4 will query them in BigQuery. *Trade-off:* harder to read in a local
   terminal than Uvicorn's own lines, which they replace.
+- **A health check that went well writes nothing.** The host asks `/health` every few seconds, and
+  thousands of equal lines a day would bury the real requests. One that fails is logged like any
+  other, and `/health/ready` always is. *Trade-off:* the log can't show how often the host asks, or
+  someone calling `/health` in excess.
 - **A request ID,** returned as `X-Request-ID` and present on every log line of that request, so a
   reported problem can be found. Always generated here: one sent by a client is ignored, so nobody
   can plant misleading IDs.
