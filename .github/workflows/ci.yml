@@ -93,3 +93,41 @@ jobs:
       - name: The API's log, if something failed
         if: failure()
         run: docker compose logs api
+      # The very image that was just checked, for the next job. Built again, it could differ.
+      - name: Save it
+        if: github.ref == 'refs/heads/main'
+        run: docker save secop-api | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: image.tar.gz
+          if-no-files-found: error
+          retention-days: 1 # it only has to reach the next job
+          compression-level: 0 # it's already compressed
+
+  # Only what passed every check on main gets published, for Render to download (D8).
+  publish:
+    name: Publish the image
+    needs: [lint, tests, image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub's token, for this job only: it can add images to the registry, and not read the code.
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Publish it, named after its commit
+        env:
+          TOKEN: ${{ github.token }}
+          # One name per commit, never reused: the name says exactly which code is running.
+          IMAGE: ghcr.io/dfdev3/secop-contracts-api:${{ github.sha }}
+        run: |
+          docker load --input image.tar.gz
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag secop-api "$IMAGE"
+          docker push "$IMAGE"
+          echo "Published \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

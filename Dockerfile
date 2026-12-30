@@ -16,6 +16,9 @@ RUN uv sync --locked --no-default-groups --no-cache
 
 # Stage 2: the image itself.
 FROM python:3.13-slim-trixie
+# Shown in GitHub's registry, and links the image to this repository.
+LABEL org.opencontainers.image.source="https://github.com/DFDev3/secop-contracts-api" \
+      org.opencontainers.image.description="The SECOP Contracts API"
 WORKDIR /srv
 # A user without administrator rights, so a break-in can't change the code or the system.
 RUN useradd --system --no-create-home api
