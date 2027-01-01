@@ -6,15 +6,15 @@ is the specification for the Terraform experiment (plan item 29). The reasons ar
 
 **No secrets in here,** only their names and where each one is kept.
 
-Last updated: Dec 30, 2026. State: the accounts exist and the database is loaded.
-Nothing is online yet.
+Last updated: Jan 1, 2027. State: online since that day, deployed by hand, at
+<https://secop-contracts-api.onrender.com/docs>.
 
 ## The pieces
 
 | Piece | Where | State |
 |---|---|---|
 | Database | Neon, free plan, N. Virginia | ✅ Created and loaded Dec 24, 2026 |
-| API | Render, free plan, Virginia | Account ready; the service is created in step 3 |
+| API | Render, free plan, Virginia | ✅ Online since Jan 1, 2027: <https://secop-contracts-api.onrender.com> |
 | Image | GitHub's registry: `ghcr.io/dfdev3/secop-contracts-api`, one per commit | ✅ Published by CI since Dec 30, 2026 |
 
 ## Neon
@@ -74,13 +74,13 @@ types with the same total), and the sample has none, so both databases answer in
 
 ## Render
 
-Account: Hobby workspace, free. No card was asked for when signing up.
-
-The service doesn't exist yet. These values are decided, and get confirmed when it is created:
+Account: Hobby workspace, free. No card was asked for, neither when signing up nor when creating the
+service. Created on Jan 1, 2027, with New > Web Service > Existing Image:
 
 | Setting | Value | Why |
 |---|---|---|
-| Type | Web service, from our Docker image | The image CI checks is the one that runs (D8) |
+| Type | Web service, from an existing image | The image CI checks is the one that runs (D8) |
+| Image | `ghcr.io/dfdev3/secop-contracts-api:<commit>`, with no credential | It's public. The first one was `413c813` |
 | Name | `secop-contracts-api` | |
 | Region | Virginia (US East) | Next to the database. **Can't be changed later** |
 | Plan | Free: 0.1 CPU, 512 MB, one copy | D7 |
@@ -89,12 +89,23 @@ The service doesn't exist yet. These values are decided, and get confirmed when 
 | Port | Nothing to set | Render says which one in `PORT`, and `start.sh` reads it |
 | Time to stop | 30 seconds, the default | The API needs up to 8 |
 
+**Checked on Jan 1, 2027,** from Colombia:
+
+| What | Result |
+|---|---|
+| `scripts/check_api.py` | All six checks pass |
+| After 17 minutes without visits | It was asleep, and took **17.5 s** to answer (measured once). Render says 50 s or more. So its own health checks don't keep it awake |
+| First query after that, Neon asleep too | 0.9 s more |
+| Awake: a page of 20 contracts, or a summary | 0.3 to 0.4 s |
+| 90 requests at once with one key | 60 answered and 30 refused, so one copy is running |
+| A key sent in the URL by mistake | Hidden in Render's logs, which show only what the API writes |
+
 ## Secrets
 
 | Secret | What it opens | Where it is kept |
 |---|---|---|
 | The owner's address, with its password | Everything in the live database | `.env.neon` on the development machine, ignored by Git. **Never on Render** |
-| The API's address, with its password | Reading the live database | `.env.neon-api` on the development machine, ignored by Git. From step 3, also Render's environment variables |
+| The API's address, with its password | Reading the live database | `.env.neon-api` on the development machine, ignored by Git, and Render's environment variables |
 | API keys | The API, 60 requests a minute each | Nowhere: shown once when created. The database keeps only a hash |
 | Render's deploy hook | Starting a deployment | From step 4, a GitHub secret |
 
