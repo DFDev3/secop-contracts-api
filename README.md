@@ -13,14 +13,18 @@ needs an API key. A demo page that needs none is planned.
 > in 2024–2025 by public entities located in **Norte de Santander** (about 50,000 contracts).
 > Totals and summaries are true for that slice only. They are **not** Colombian national totals.
 
-**Status:** 🚧 in development. Milestone 1 (data and foundations) is done: the sample loads into
-PostgreSQL with one command and passes its data checks. Milestone 2 (the core API) is done too:
-`GET /contracts/{id}` returns a contract, `GET /contracts` lists, filters and pages through them,
-and three summaries add up spending by entity, by month and by contract type. Every endpoint's
-query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
-is logged as JSON. Milestone 3 added automated tests, CI, API
-keys and a Docker image of the API. Milestone 4 put it online, on Render and Neon; deploying each new
-version automatically comes next.
+## Status
+
+🚧 In development, and already online.
+
+- ✅ **Data:** one command downloads, cleans and loads the sample into PostgreSQL, and another checks it.
+- ✅ **API:** contracts to list, filter and page through, and spending summaries by entity, month and type.
+- ✅ **Quality:** automated tests, and CI on every push.
+- ✅ **Access:** API keys, each with a request limit.
+- ✅ **Online:** on Render, with the database on Neon.
+- ⏳ **Next:** deploy each new version automatically, then measure and tune.
+- ⏳ **Later:** a small demo page that needs no key.
+
 The [plan](docs/plan.md) has the details.
 
 ## What it does

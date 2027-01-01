@@ -30,7 +30,8 @@ Search, filter and summarize Colombian public contracts from SECOP II open data.
 summaries are true for that slice only.
 
 **Access.** Every endpoint that returns data needs an API key, in the `X-API-Key` header. Here, use
-the *Authorize* button. Each key may make {REQUESTS_PER_MINUTE} requests a minute.
+the *Authorize* button, then look at *Server response* after sending a request: the responses listed
+below it are only examples. Each key may make {REQUESTS_PER_MINUTE} requests a minute.
 
 Source: *SECOP II – Contratos Electrónicos* (datos.gov.co, dataset `jbjy-vk9h`), published by
 Colombia Compra Eficiente under CC BY-SA 4.0.

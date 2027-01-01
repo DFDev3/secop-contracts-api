@@ -30,7 +30,11 @@ KEY_IN_TEXT = re.compile(KEY_PREFIX + "[A-Za-z0-9_-]{7,}")
 key_header = APIKeyHeader(
     name="X-API-Key",
     scheme_name="API key",
-    description="Every endpoint that returns data needs one.",
+    # The docs page only keeps the key. The API checks it, on each request.
+    description=(
+        "Every endpoint that returns data needs one. **This box doesn't check it:** it says "
+        '"Authorized" for any text. A wrong key gets a 401 when you send a request.'
+    ),
     auto_error=False,
 )
 
