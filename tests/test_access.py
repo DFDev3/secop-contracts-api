@@ -53,6 +53,12 @@ def test_health_and_the_docs_are_public(stranger, path):
     assert stranger.get(path).status_code == 200
 
 
+@pytest.mark.parametrize("method", ["GET", "HEAD"])  # the host asks with HEAD when it deploys
+def test_the_bare_address_leads_to_the_docs(stranger, method):
+    response = stranger.request(method, "/", follow_redirects=False)
+    assert (response.status_code, response.headers["location"]) == (307, "/docs")
+
+
 def test_the_docs_say_which_endpoints_need_a_key():
     locked = {path for path, methods in ENDPOINTS.items() if methods["get"].get("security")}
     assert locked == set(DATA)

@@ -8,7 +8,7 @@ Every decision so far, D1 to D13, is made. D8 will grow with the deployment (mil
 built, what comes next and what is deferred is tracked in the [plan](plan.md); this note keeps the
 decisions and their trade-offs.
 
-Last updated: Dec 30, 2026 (publishing the image, D8; hosting and the live database, D7). Milestone 3 added D5 (API keys), D6 (tests) and D8
+Last updated: Jan 1, 2027 (the API online, D7; publishing the image, D8). Milestone 3 added D5 (API keys), D6 (tests) and D8
 (CI and the Docker image). Earlier, an outside review of D1–D4 and D7 (Nov 11, 2026) changed: an
 explanation of what `uv` replaces (D1); the slice caveat and `scope` field, the exact row count, and
 the size check (D3); an honest framing for cursor pagination and limits on its size (D4); and the
@@ -578,7 +578,7 @@ requests a minute. Health and the docs stay public.** Built in milestone 3, step
   asked. A wrong key and a revoked one get the same answer. If the database can't be reached to check
   a key, the answer is 503, not the data.
 - **Keys stay out of our logs.** Headers aren't logged, and a key sent in the URL by mistake is
-  covered. The host's own logs are plan item 43. Each request line says which key was used, by
+  covered. Render's logs add nothing of their own (checked Jan 1, 2027). Each request line says which key was used, by
   number.
 
 **The limit: 60 requests a minute per key, then 429 with `Retry-After`.**
@@ -593,8 +593,8 @@ requests a minute. Health and the docs stay public.** Built in milestone 3, step
   start of the next together, so up to twice the limit in a short moment.
 - **Requests without a valid key aren't limited.** Guessing a key isn't realistic, but each wrong one
   costs an index lookup.
-- **The count is only right with one copy of the server**, so the deployment will allow only one (plan
-  item 44).
+- **The count is only right with one copy of the server**, and Render's free plan runs only one. Checked
+  online on Jan 1, 2027: of 90 requests at once, 60 were answered. On another plan, look at this again.
 
 **The demo page (D10) gets a key of its own, treated as public.** Anything a browser page sends can be
 seen by whoever opens it. That key only reads public data, has the same limit, shared by all visitors,
@@ -710,7 +710,7 @@ says resuming takes
 [a few hundred milliseconds](https://neon.com/faqs/best-free-low-cost-managed-postgres-services).
 Measured from Colombia on Dec 25, 2026, once: 2.1 s for the first query, with the connection included.
 On top of that, the API's host may have to start its container (its own *cold start*): on Render's
-free plan, after 15 minutes without traffic, that takes about a minute (see below). So the first
+free plan, after 15 minutes without traffic, that takes about a minute according to Render (see below). So the first
 request after a quiet period is much slower than the rest. For a demo API that's acceptable, and the
 README will mention it. The whole of it is measured in milestone 4, step 5. 100 CU-hours a month is far more than
 a demo needs.
@@ -754,7 +754,8 @@ Railway ask for a card or a hold on one.
 from `PORT` like the image expects. Its free plan runs exactly one copy, so the per-key limit (D5)
 holds. *Trade-offs:*
 - **A much slower first request.** After 15 minutes without traffic the container stops, and the next
-  request waits about a minute for it, plus Neon's wake-up. Cloud Run would take seconds. Measured in
+  request waits for it, plus Neon's wake-up. Render says about a minute; the first time we measured it,
+  Jan 1, 2027, it was 17.5 s. Cloud Run would take seconds. Measured in
   milestone 4, step 5.
 - **5 GB sent a month.** Past it, without a card, Render suspends the service until the next month:
   the same risk as Neon's allowance (plan item 46).

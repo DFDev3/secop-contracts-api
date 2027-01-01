@@ -12,10 +12,10 @@ Last updated: Jan 1, 2027.
 | 1 | Data and foundations | ✅ Done (Dec 3, 2026) |
 | 2 | The core API | ✅ Done (Dec 17, 2026) |
 | 3 | Tests, CI, authentication and Docker | ✅ Done (Dec 20, 2026) |
-| 4 | Deployment | 🚧 Steps 1 and 2 of 6 done |
+| 4 | Deployment | 🚧 Online since Jan 1, 2027. Steps 1 to 3 of 6 done |
 | 5 | A small demo page | Not started |
 
-**Next:** milestone 4, step 3 (the first deployment, by hand).
+**Next:** milestone 4, step 4 (deploying from CI).
 
 ## How the work is organized
 
@@ -265,10 +265,10 @@ card even for its free tier, so it was dropped before anything was deployed.
 |---|---|---|---|
 | 1 | Accounts and limits: check the free limits again; the Render account, and the Neon project in the region closest to Render's; [`docs/deployment.md`](deployment.md), a record of every setting | 14, 29 | ✅ Dec 24, 2026 |
 | 2 | The database on Neon: its direct address, the migrations, the sample loaded from the files already downloaded, `check_data`, a read-only user for the API, and the API's image checked on it | 39 (database part), 48 | ✅ Dec 25, 2026 |
-| 3 | The first deployment, by hand: CI publishes the image to GitHub's registry once the three jobs pass on `main`; the Render web service from that image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; the first real key; `scripts/check_api.py` against the real address | 39, 43, 44 | 🚧 Online since Jan 1, 2027 and checked (43, 44); docs left |
+| 3 | The first deployment, by hand: CI publishes the image to GitHub's registry once the three jobs pass on `main`; the Render web service from that image, with the database address as a secret setting, its region, its health check and its stop time; keys kept out of its logs; the first real key; `scripts/check_api.py` against the real address; the bare address leads to the docs (50); the README's live address and its note about the slow first request (13) | 13, 43, 44, 50 | ✅ Jan 1, 2027 |
 | 4 | Deploying from CI: once the image is published, CI asks Render to deploy it (a deploy hook, kept as a GitHub secret) and checks the live API | 45 | |
-| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit, the README's note about it, automatic updates, protecting the monthly data allowances of Neon and Render | 4, 13, 42, 46, 49 | |
-| 6 | Design note (D7, D8), this plan, README with the live address | | |
+| 5 | Measuring and tuning: the slow first request after an idle period, the connection time limit (4), a request time limit at the host (39), automatic updates, protecting the monthly data allowances of Neon and Render | 4, 39, 42, 46, 49 | |
+| 6 | Design note (D7, D8), this plan, README | | |
 
 **Why this order.** The limits are checked before any account exists. The database comes before
 the API, which can't answer anything without it. Deploying by hand comes before automating it, so
@@ -330,7 +330,6 @@ Commitments the design note makes about later work, collected here so they aren'
 
 | # | Item | Planned for | Design note |
 |---|---|---|---|
-| 13 | README mentions the slow first request after an idle period | M4 | D7 |
 | 15 | Architecture diagram | Not placed yet | D1, structure |
 | 16 | Scale note: sync versus async, files by feature, `COPY` for bulk loads, and an index on `value` (measured in M2 step 7 and not added on the sample: it only helps a search by amount alone that matches few contracts), and a frozen database whose network still answers, which no time limit covers (M2 step 8) | Not placed yet | D1, D2, D3, D9 |
 

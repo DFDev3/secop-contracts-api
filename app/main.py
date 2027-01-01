@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import RedirectResponse
 
 from app.auth import require_key
 from app.errors import (
@@ -50,6 +51,14 @@ app = FastAPI(
 app.add_middleware(RequestLog)
 
 use_problem_details(app)
+
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+def home() -> RedirectResponse:
+    """Whoever opens the bare address sees the docs, not an error. A temporary redirect (307), so
+    browsers don't remember it: the demo page will take this place (D10)."""
+    return RedirectResponse("/docs")
+
 
 app.include_router(health.router)
 # Everything that returns data asks for a key. Health stays open, for whatever monitors the API.

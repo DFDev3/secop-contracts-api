@@ -5,6 +5,10 @@
 A public REST API to search, filter and summarize Colombian public contracts, built on open data
 from [datos.gov.co](https://www.datos.gov.co) (SECOP II).
 
+**Try it:** <https://secop-contracts-api.onrender.com/docs>. It runs on free plans that sleep when
+nobody uses them, so **the first visit can take up to a minute**. The documentation is open; the data
+needs an API key. A demo page that needs none is planned.
+
 > **Data scope.** This API serves a **sample**, not national data: every SECOP II contract signed
 > in 2024–2025 by public entities located in **Norte de Santander** (about 50,000 contracts).
 > Totals and summaries are true for that slice only. They are **not** Colombian national totals.
@@ -15,7 +19,8 @@ PostgreSQL with one command and passes its data checks. Milestone 2 (the core AP
 and three summaries add up spending by entity, by month and by contract type. Every endpoint's
 query has been checked with `EXPLAIN`, every error has the same shape (RFC 9457), and every request
 is logged as JSON. Milestone 3 added automated tests, CI, API
-keys and a Docker image of the API. Milestone 4, putting it online, is under way.
+keys and a Docker image of the API. Milestone 4 put it online, on Render and Neon; deploying each new
+version automatically comes next.
 The [plan](docs/plan.md) has the details.
 
 ## What it does
